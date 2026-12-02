@@ -9,7 +9,7 @@
 <div class="card" style="margin-bottom: 12px">
   <h3>{{ r.name }} <span class="muted">· {{ r.department }}</span> wants <code>{{ r.group_name }}</code> for {{ r.days }} days</h3>
   <p>{{ r.reason }}</p>
-  <p class="muted">Asked {{ r.requested_at.strftime("%d %b %Y %H:%M") }}</p>
+  <p class="muted">Asked {{ r.requested_at.strftime("%d %b %Y %H:%M") }}{% if r.approvals_needed > 1 %} · needs {{ r.approvals_needed }} approvers{% if r.approved_by %}, approved so far by {{ r.approved_by|join(", ") }}{% endif %}{% endif %}</p>
   <form method="post" action="{{ url_for('decide', rid=r.id) }}">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="row">

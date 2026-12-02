@@ -72,9 +72,9 @@ Everything is enforced inside Postgres, in layers. Each one is driven by a part 
 
 ## Asking for access
 
-`just dashboard` opens a small site on your machine. You sign in as yourself and ask for a group with a reason and a number of days. One of that group's approvers approves or rejects it, and approved access ends on its own date. Who approves each group, and for how long at most, is set in `access.yaml` ([ADR-009](docs/decisions/0009-who-approves-access.md)).
+`just dashboard` opens a small site on your machine. You sign in as yourself and ask for a group with a reason and a number of days. One of that group's approvers approves or rejects it (two must approve for `break_glass`), and approved access ends on its own date. Who approves each group, and for how long at most, is set in `access.yaml` ([ADR-009](docs/decisions/0009-who-approves-access.md)).
 
-The dashboard only shows things and passes on clicks. The rules (only that group's approvers decide, never your own request, a reason for every rejection) live in database functions that see you as the login you signed in with, so the same rules hold from any SQL client.
+The dashboard only shows things and passes on clicks. The rules (only that group's approvers decide, never your own request, a reason for every rejection, the auditor never asks for anything) live in database functions that see you as the login you signed in with, so the same rules hold from any SQL client.
 
 | You see your access, and what's temporary | An approver decides |
 |---|---|
@@ -113,6 +113,8 @@ just dashboard --demo     # ask for and approve access on http://127.0.0.1:5000
 Temporary access to a group goes through the dashboard. Everything else is an edit to `policy/`, reviewed in a pull request. Nobody runs a `GRANT` by hand, and if they do, it's in the access log, and `just drift` and the tests catch it.
 
 **Someone needs a group for a while.** They ask in the dashboard, and an approver decides there. No pull request.
+
+**Something is broken and someone needs to see everything.** They ask for `break_glass` in the dashboard. Two different approvers have to say yes, it lasts a day at most, and everything they run is logged under their own name ([ADR-011](docs/decisions/0011-break-glass.md)). They end it once the incident is over.
 
 **Someone joins.** Add them to `policy/people.yaml` with the groups their job always needs. Their login is their id with an underscore (`ana.silva` becomes `ana_silva`).
 

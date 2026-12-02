@@ -3,25 +3,11 @@ so the rest of the suite sees people.yaml again."""
 import psycopg
 import pytest
 
-from common.db import as_role, connect_as
+from common.db import as_role
 from drift.check import find_drift
 from conftest import TAG
 
 pytestmark = pytest.mark.usefixtures("clean_requests")
-
-
-@pytest.fixture
-def people():
-    conns = {}
-
-    def get(login):
-        if login not in conns:
-            conns[login] = connect_as(login, autocommit=True)
-        return conns[login]
-
-    yield get
-    for c in conns.values():
-        c.close()
 
 
 def call(conn, query, *params):
@@ -87,11 +73,11 @@ def test_who_can_decide(people, who, sql_text, error):
 
 
 def test_nobody_approves_their_own_request(people):
-    daniel = people("daniel_reyes")  # approves sales groups, and asks for one himself
-    rid = call(daniel, "select governance.request_access('sales_apac', %s, 10)", TAG + "APAC pipeline review")
+    """Daniel is the only approver of sales_apac, so his own request is refused up front.
+    decide_request also refuses your own request, in case a rule changes while it waits."""
     with pytest.raises(psycopg.errors.InsufficientPrivilege, match="own request"):
-        daniel.execute("select governance.decide_request(%s, true)", (rid,))
-    daniel.execute("select governance.cancel_request(%s)", (rid,))
+        people("daniel_reyes").execute("select governance.request_access('sales_apac', %s, 10)",
+                                       (TAG + "APAC pipeline review",))
 
 
 @pytest.mark.parametrize("group, days, reason, error", [

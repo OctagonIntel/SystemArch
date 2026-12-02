@@ -38,7 +38,8 @@ def _rules(policy: Policy) -> dict:
         for k, col in policy.row_filters.items()
     ]
     request_rules = [
-        {"group": r.name, "purpose": r.purpose, "max_days": r.request.max_days, "approvers": list(r.request.approvers)}
+        {"group": r.name, "purpose": r.purpose, "max_days": r.request.max_days, "approvers": list(r.request.approvers),
+         "approvals": r.request.approvals, "blocked": list(policy.independent)}
         for r in policy.requestable
     ]
     return {"table_access": table_access, "classification": classification, "row_filters": row_filters,

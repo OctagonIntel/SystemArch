@@ -63,3 +63,15 @@ def test_only_the_auditor_sees_history():
     assert sofia.get("/history").status_code == 403
     noah, _ = sign_in("noah_clarke")
     assert noah.get("/history").status_code == 200
+
+
+def test_break_glass_waits_for_a_second_approver():
+    sofia, s_csrf = sign_in("sofia_marchetti")
+    sofia.post("/request", data={"csrf": s_csrf, "group": "break_glass", "reason": TAG + "incident on the invoice feed",
+                                 "days": "1"})
+    amara, a_csrf = sign_in("amara_okafor")
+    page = amara.get("/approvals")
+    assert b"needs 2 approvers" in page.data
+    rid = re.search(rb'action="/decide/(\d+)"', page.data)[1].decode()
+    page = amara.post(f"/decide/{rid}", data={"csrf": a_csrf, "decision": "approve"}, follow_redirects=True)
+    assert b"needs one more approver" in page.data and b"approved so far by Amara Okafor" in page.data

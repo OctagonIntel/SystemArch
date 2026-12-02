@@ -34,8 +34,8 @@ INSERT INTO governance.people (login, name, department, groups) VALUES
 {% endif %}
 
 {% if request_rules %}
-INSERT INTO governance.request_rules (group_name, purpose, max_days, approvers) VALUES
+INSERT INTO governance.request_rules (group_name, purpose, max_days, approvers, approvals, blocked_groups) VALUES
 {% for r in request_rules %}
-  ({{ r.group | sql_literal }}, {{ r.purpose | sql_literal }}, {{ r.max_days }}, {{ r.approvers | sql_array }}){{ "," if not loop.last else ";" }}
+  ({{ r.group | sql_literal }}, {{ r.purpose | sql_literal }}, {{ r.max_days }}, {{ r.approvers | sql_array }}, {{ r.approvals }}, {{ r.blocked | sql_array }}){{ "," if not loop.last else ";" }}
 {% endfor %}
 {% endif %}

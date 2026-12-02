@@ -60,10 +60,46 @@ def sessions():
     s.close()
 
 
+class Admin:
+    """One admin connection for the whole run, reopened if the Supabase pooler drops it
+    while the suite is busy elsewhere."""
+
+    def __init__(self):
+        self.conn = admin_connect(autocommit=True)
+
+    def execute(self, *args, **kwargs):
+        try:
+            return self.conn.execute(*args, **kwargs)
+        except psycopg.OperationalError:
+            if not (self.conn.closed or self.conn.broken):
+                raise  # a real error, not a dropped connection
+            self.conn = admin_connect(autocommit=True)
+            return self.conn.execute(*args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self.conn, name)
+
+
 @pytest.fixture(scope="session")
 def admin():
-    with admin_connect(autocommit=True) as conn:
-        yield conn
+    a = Admin()
+    yield a
+    a.conn.close()
+
+
+@pytest.fixture
+def people():
+    """Own connection per person, for tests that act as several people at once."""
+    conns = {}
+
+    def get(login):
+        if login not in conns:
+            conns[login] = connect_as(login, autocommit=True)
+        return conns[login]
+
+    yield get
+    for c in conns.values():
+        c.close()
 
 
 @pytest.fixture
