@@ -12,9 +12,7 @@ import re
 import sys
 from dataclasses import asdict, dataclass
 
-from psycopg import sql
-
-from common.db import admin_connect
+from common.db import admin_connect, as_role
 from generator.expected import role_access, with_requests
 from generator.policy import Policy, load_policy
 from generator.render import _rules
@@ -209,8 +207,7 @@ def check_default_privileges(conn, policy: Policy) -> list[Finding]:
 def check_rules(conn, policy: Policy) -> list[Finding]:
     """The governance tables must hold exactly what the policy renders to."""
     rules = _rules(policy)
-    conn.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(policy.owner)))
-    try:
+    with as_role(conn, policy.owner):
         actual = {tuple(r) for r in conn.execute(
             "select role_name, schema_name, table_name, array_to_string(privileges, ','), clearance_rank, "
             "array_to_string(regions, ',') from governance.table_access").fetchall()}
@@ -222,8 +219,6 @@ def check_rules(conn, policy: Policy) -> list[Finding]:
             "select login, name, department, array_to_string(groups, ',') from governance.people").fetchall()}
         actual_req = {tuple(r) for r in conn.execute(
             "select group_name, purpose, max_days, array_to_string(approvers, ',') from governance.request_rules").fetchall()}
-    finally:
-        conn.execute("RESET ROLE")
     expected = {(a["role"], a["schema"], a["table"], ",".join(a["privileges"]), a["clearance_rank"],
                  ",".join(a["regions"]) if a["regions"] else None) for a in rules["table_access"]}
     expected_cls = {(c["table"], c["column"], c["level"]) for c in rules["classification"]}
@@ -237,12 +232,51 @@ def check_rules(conn, policy: Policy) -> list[Finding]:
             + _diff("rules", "governance.row_filters", expected_rf, actual_rf, "row"))
 
 
+EVENT_TRIGGERS = {"audit_access_changes": "ddl_command_end", "audit_access_drops": "sql_drop"}
+APPEND_ONLY = ("audit.policy_runs", "audit.access_changes")
+
+
+def check_logging(conn, policy: Policy) -> list[Finding]:
+    """ADR-010. The access log is fed, can't be changed, and pgaudit logs what the policy says."""
+    found = []
+    actual = {name: (event, enabled, fn) for name, event, enabled, fn in conn.execute(
+        "select evtname, evtevent, evtenabled, evtfoid::regproc::text from pg_event_trigger").fetchall()}
+    for name, event in EVENT_TRIGGERS.items():
+        if actual.get(name) != (event, "O", "audit.log_access_change"):
+            found.append(Finding("logging", f"event trigger {name}",
+                                 "missing" if name not in actual else f"is {actual[name]}, should be on for {event}"))
+
+    for table in APPEND_ONLY:
+        if conn.execute("select to_regclass(%s)", (table,)).fetchone()[0] is None:
+            found.append(Finding("logging", table, "doesn't exist"))
+            continue
+        on = {r[0] for r in conn.execute(
+            "select tgname from pg_trigger where tgrelid = %s::regclass and tgenabled = 'O' "
+            "and tgfoid = 'audit.refuse_change'::regproc", (table,)).fetchall()}
+        missing = {"append_only", "append_only_truncate"} - on
+        if missing:
+            found.append(Finding("logging", table, f"isn't append-only, {', '.join(sorted(missing))} is off or missing"))
+
+    if conn.execute("select current_setting('pgaudit.log', true)").fetchone()[0] is None:
+        return found  # pgaudit isn't loaded here (CI), nothing to compare
+    settings = {role: value for role, value in conn.execute("""
+        select r.rolname, split_part(c, '=', 2) from pg_db_role_setting s
+        join pg_roles r on r.oid = s.setrole, unnest(s.setconfig) c
+        where s.setdatabase = 0 and c like 'pgaudit.log=%'""").fetchall()}
+    for login in policy.login_roles:
+        expected = policy.audit_classes(login)
+        if settings.get(login) != expected:
+            found.append(Finding("logging", login, f"pgaudit.log is {settings.get(login, 'not set')}, policy says {expected}"))
+    return found
+
+
 def find_drift(conn, policy: Policy) -> list[Finding]:
     admin = conn.execute("select current_user").fetchone()[0]
     listed = policy
     policy = with_requests(policy, conn)
     return (check_roles(conn, policy, admin) + check_schemas(conn, policy) + check_relations(conn, policy)
-            + check_functions(conn, policy) + check_default_privileges(conn, policy) + check_rules(conn, listed))
+            + check_functions(conn, policy) + check_default_privileges(conn, policy) + check_rules(conn, listed)
+            + check_logging(conn, policy))
 
 
 def main() -> int:

@@ -16,6 +16,7 @@ SCHEMA_PRIVILEGES = {"USAGE", "CREATE"}
 TABLE_PRIVILEGES = {"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"}
 FUNCTION_PRIVILEGES = {"EXECUTE"}
 ROLE_TYPES = {"service", "human"}
+AUDIT_CLASSES = {"read", "write", "function", "role", "ddl", "misc", "misc_set"}  # pgaudit.log (ADR-010)
 
 
 class PolicyError(ValueError):
@@ -82,6 +83,12 @@ class Policy:
     people: list[Person] = field(default_factory=list)
     platform_readers: set[str] = field(default_factory=set)
     everyone: tuple[str, ...] = ()
+    logging: dict[str, tuple[str, ...]] = field(default_factory=dict)  # "people"/"service" -> pgaudit classes
+
+    def audit_classes(self, login: str) -> str:
+        """pgaudit.log for a login, as Postgres shows it back (ADR-010). 'none' if nothing is logged."""
+        kind = "service" if login in self.roles else "people"
+        return ", ".join(self.logging.get(kind, ())) or "none"
 
     @property
     def requestable(self) -> list[Role]:
@@ -291,4 +298,19 @@ def load_policy(path: Path = POLICY_FILE, people_path: Path = PEOPLE_FILE) -> Po
             raise PolicyError(f"{role.name}: approvers {unknown} aren't in people.yaml")
         role.request = RequestRule(tuple(ids[a] for a in role.request.approvers), role.request.max_days)
     policy.platform_readers = set(data.get("platform_readers") or [])
+    policy.logging = _logging(data.get("logging"))
     return policy
+
+
+def _logging(raw) -> dict[str, tuple[str, ...]]:
+    out = {}
+    for kind, classes in (raw or {}).items():
+        if kind not in ("people", "service"):
+            raise PolicyError(f"logging: {kind!r} must be people or service")
+        if not isinstance(classes, list) or not all(isinstance(c, str) for c in classes):
+            raise PolicyError(f"logging.{kind} must be a list like [read, write]")
+        bad = set(classes) - AUDIT_CLASSES
+        if bad:
+            raise PolicyError(f"logging.{kind}: unknown pgaudit classes {sorted(bad)}, use {sorted(AUDIT_CLASSES)}")
+        out[kind] = tuple(classes)
+    return out
