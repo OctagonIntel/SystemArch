@@ -1,14 +1,19 @@
 """Applies policy/*.yaml to the warehouse. `--plan` prints the SQL instead,
 `--expire` only ends access requests that are past their date (ADR-009).
 
-One transaction: roles and people (admin), then as the owner the DDL, grants, governance
-rules and group memberships, then apply_access on existing dbt tables (builder). Idempotent.
+One transaction: roles and people (admin), the DDL (owner), event triggers and pgaudit
+settings (admin), then as the owner grants, governance rules and group memberships, then
+apply_access on existing dbt tables (builder). Idempotent. Each run is recorded in
+audit.policy_runs, so the access log can tell its changes from ones made by hand (ADR-010).
 """
 import argparse
+import getpass
+import hashlib
+import subprocess
 import sys
 
 from common.db import REPO, admin_connect, as_role
-from generator.policy import Policy, PolicyError, load_policy
+from generator.policy import PEOPLE_FILE, POLICY_FILE, Policy, PolicyError, load_policy
 from generator.render import render
 
 DDL_DIR = REPO / "ddl"
@@ -40,6 +45,29 @@ def built_tables(conn, policy: Policy) -> list[tuple[str, str, str]]:
     return out
 
 
+def _git_commit() -> str | None:
+    try:
+        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO, capture_output=True,
+                                text=True, check=True).stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain", "--", "policy"], cwd=REPO, capture_output=True,
+                               text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return commit + ("+dirty" if dirty else "")
+
+
+def record_run(conn, policy: Policy) -> int | None:
+    """Adds this run to audit.policy_runs, in the same transaction as the changes, so the event
+    triggers log them as 'policy run'. None if audit.sql hasn't created the table yet."""
+    if conn.execute("select to_regclass('audit.policy_runs')").fetchone()[0] is None:
+        return None
+    digest = hashlib.sha256(POLICY_FILE.read_bytes() + PEOPLE_FILE.read_bytes()).hexdigest()
+    with as_role(conn, policy.owner):
+        return conn.execute(
+            "insert into audit.policy_runs (run_by, git_commit, policy_hash) values (%s, %s, %s) returning id",
+            (getpass.getuser(), _git_commit(), digest)).fetchone()[0]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--plan", action="store_true", help="print the SQL instead of running it")
@@ -58,13 +86,16 @@ def main() -> int:
         print(f"{ended} grant(s) ended")
         return 0
 
-    part1, *owner_parts = render(policy)
+    roles, logging, *owner_parts = render(policy)
 
     if args.plan:
-        print(part1)
+        print(roles)
         print(f"SET ROLE {policy.owner};")
         for f in ddl_files():
             print(f"-- {f.relative_to(REPO)}\n{f.read_text(encoding='utf-8')}")
+        print("RESET ROLE;")
+        print(logging)
+        print(f"SET ROLE {policy.owner};")
         for part in owner_parts:
             print(part)
         print("RESET ROLE;")
@@ -72,10 +103,15 @@ def main() -> int:
         return 0
 
     with admin_connect() as conn:  # commits on success, rolls back on any error
-        conn.execute(part1)
+        run = record_run(conn, policy)
+        conn.execute(roles)
         with as_role(conn, policy.owner):
             for f in ddl_files():
                 conn.execute(f.read_text(encoding="utf-8"))
+        if run is None:  # the first run, before the log existed
+            run = record_run(conn, policy)
+        conn.execute(logging)
+        with as_role(conn, policy.owner):
             missing = missing_tables(conn, policy)
             if missing:
                 raise SystemExit(f"Policy grants on tables that don't exist: {', '.join(missing)}")
@@ -87,7 +123,7 @@ def main() -> int:
             with as_role(conn, builder):
                 conn.execute("select governance.apply_access(%s::regclass)", (f'"{schema}"."{table}"',))
 
-    print(f"Applied policy: {len(policy.roles)} roles, {len(policy.people)} people, "
+    print(f"Applied policy as run {run}: {len(policy.roles)} roles, {len(policy.people)} people, "
           f"{len(policy.schemas)} schemas, owner {policy.owner}")
     print(f"Re-applied access on {len(tables)} dbt-built tables" if tables else
           "No dbt-built tables yet, dbt applies access as it builds them")

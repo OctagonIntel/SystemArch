@@ -80,6 +80,17 @@ The dashboard only shows things and passes on clicks. The rules (only that group
 |---|---|
 | ![My access: Lukas holds analyst permanently and support until 10 December, with the tables he can read](docs/images/dashboard-access.png) | ![Approvals: Daniel sees Sofia's request for sales_us, with her reason, and can approve or reject](docs/images/dashboard-approvals.png) |
 
+## Logging
+
+Every grant, revoke and RLS policy change lands in `audit.access_changes`, written by an event trigger. Each row says which login made the change, the statement, and whether it came from `just apply-policy`, from dbt re-applying access, or was made by hand (`direct`). Each policy run is recorded in `audit.policy_runs` with its git commit. Both tables are append-only, and only the auditor reads them.
+
+Queries are logged by pgaudit under each person's own login, at the level `logging:` in `access.yaml` sets. On Supabase they're in the Logs Explorer. CI's Postgres doesn't have pgaudit, so that part is only checked against Supabase ([ADR-010](docs/decisions/0010-logging.md)).
+
+```sql
+-- as the auditor: access changed by hand
+select at, db_user, command, statement from audit.access_changes where origin = 'direct' order by at desc;
+```
+
 ## Running it
 
 You need Python 3.11+, [just](https://github.com/casey/just) and Postgres 16 or newer to point at (the role grants use `WITH SET` / `WITH INHERIT`). I use a Supabase free project, see [ADR-001](docs/decisions/0001-where-the-warehouse-runs.md).
@@ -99,7 +110,7 @@ just dashboard --demo     # ask for and approve access on http://127.0.0.1:5000
 
 ## Using it
 
-Temporary access to a group goes through the dashboard. Everything else is an edit to `policy/`, reviewed in a pull request. Nobody runs a `GRANT` by hand, and if they do, `just drift` and the tests catch it.
+Temporary access to a group goes through the dashboard. Everything else is an edit to `policy/`, reviewed in a pull request. Nobody runs a `GRANT` by hand, and if they do, it's in the access log, and `just drift` and the tests catch it.
 
 **Someone needs a group for a while.** They ask in the dashboard, and an approver decides there. No pull request.
 
@@ -130,11 +141,11 @@ Then `just plan` to see the SQL, open a PR, and once it's merged `just apply-pol
 
 **Review access.** Run `just report`, open the page in `report/out/`, check each person's access is still needed, and sign it off. `just report --policy-only` shows what a policy change would grant before it's applied, with no database needed.
 
-**Something was changed by hand.** `just drift` lists every difference from the policy, and `just apply-policy` puts it back. If the change was wanted, put it in the policy first.
+**Something was changed by hand.** `audit.access_changes` shows who did it and when, `just drift` lists every difference from the policy, and `just apply-policy` puts it back. If the change was wanted, put it in the policy first.
 
 ## Layout
 
-`policy/access.yaml` is the single source of truth for access, and `policy/people.yaml` stands in for the identity provider. `generator/` turns them into SQL, and `ddl/governance.sql` holds the functions that re-apply access every time dbt rebuilds a table. `ddl/requests.sql` holds the access request rules. `ddl/` also holds the raw table definitions, `seed/` the fake data generators, `ingest/` the loader that runs each source as its own account, `dbt/` the staging and mart models, `drift/` the drift check, `report/` the access review and `dashboard/` the request site.
+`policy/access.yaml` is the single source of truth for access, and `policy/people.yaml` stands in for the identity provider. `generator/` turns them into SQL, and `ddl/governance.sql` holds the functions that re-apply access every time dbt rebuilds a table. `ddl/requests.sql` holds the access request rules, and `ddl/audit.sql` the access log. `ddl/` also holds the raw table definitions, `seed/` the fake data generators, `ingest/` the loader that runs each source as its own account, `dbt/` the staging and mart models, `drift/` the drift check, `report/` the access review and `dashboard/` the request site.
 
 The reasoning behind each choice is in [docs/decisions](docs/decisions/README.md).
 
