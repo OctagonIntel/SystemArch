@@ -17,7 +17,7 @@ schemas:
     description: Clear-text personal data. Columns by clearance.
     built_by: svc_transform
   governance: Policy rules as tables, plus the functions that apply them.
-  audit: Query and access logs. Auditor only, append-only.
+  audit: Log of access changes and policy runs (ADR-010). The auditor reads it, nobody changes it.
 
 # ADR-013. Lowest first. Every column of a table with personal data is listed,
 # public ones too, and a test fails if one is missing.
@@ -73,6 +73,13 @@ row_filters:
   marts.fct_tickets: region
   marts_restricted.dim_customer: region
   marts_restricted.fct_tickets: region
+
+# ADR-010. What pgaudit writes to the server log for each kind of login, where pgaudit is
+# loaded (Supabase, not CI). Classes: read, write, function, role, ddl, misc, misc_set.
+# Grants and RLS policies are also logged in the audit schema everywhere, whatever this says.
+logging:
+  people: [read, write, function, role, ddl, misc_set]
+  service: [write, role, ddl]
 
 # ADR-009. Every person in people.yaml is also in these groups.
 everyone: [requester]
@@ -235,6 +242,8 @@ roles:
     schemas:
       audit: [USAGE]
       governance: [USAGE]
+    tables:
+      audit.*: [SELECT]
     functions:
       governance.all_requests: [EXECUTE]
 

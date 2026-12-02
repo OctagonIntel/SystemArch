@@ -13,7 +13,7 @@ Every real decision in this project gets an ADR here, using [the template](0000-
 | [007](0007-identity-model.md) | Identity model | group roles plus a fake IdP export of people |
 | [008](0008-policy-as-code-format.md) | Policy as code format | YAML + Python generator |
 | [009](0009-who-approves-access.md) | Who approves access | membership by request in the dashboard, rules by pull request |
-| 010 | Logging | not yet |
+| [010](0010-logging.md) | Logging | access changes in the `audit` schema via event triggers, queries through pgaudit |
 | 011 | Break-glass | not yet |
 | [012](0012-service-accounts.md) | Service accounts | one per purpose, passwords in .env, rotate on demand |
 | [013](0013-pii-classification.md) | What counts as PII | four levels: public, internal, confidential, restricted |

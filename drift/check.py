@@ -232,12 +232,51 @@ def check_rules(conn, policy: Policy) -> list[Finding]:
             + _diff("rules", "governance.row_filters", expected_rf, actual_rf, "row"))
 
 
+EVENT_TRIGGERS = {"audit_access_changes": "ddl_command_end", "audit_access_drops": "sql_drop"}
+APPEND_ONLY = ("audit.policy_runs", "audit.access_changes")
+
+
+def check_logging(conn, policy: Policy) -> list[Finding]:
+    """ADR-010. The access log is fed, can't be changed, and pgaudit logs what the policy says."""
+    found = []
+    actual = {name: (event, enabled, fn) for name, event, enabled, fn in conn.execute(
+        "select evtname, evtevent, evtenabled, evtfoid::regproc::text from pg_event_trigger").fetchall()}
+    for name, event in EVENT_TRIGGERS.items():
+        if actual.get(name) != (event, "O", "audit.log_access_change"):
+            found.append(Finding("logging", f"event trigger {name}",
+                                 "missing" if name not in actual else f"is {actual[name]}, should be on for {event}"))
+
+    for table in APPEND_ONLY:
+        if conn.execute("select to_regclass(%s)", (table,)).fetchone()[0] is None:
+            found.append(Finding("logging", table, "doesn't exist"))
+            continue
+        on = {r[0] for r in conn.execute(
+            "select tgname from pg_trigger where tgrelid = %s::regclass and tgenabled = 'O' "
+            "and tgfoid = 'audit.refuse_change'::regproc", (table,)).fetchall()}
+        missing = {"append_only", "append_only_truncate"} - on
+        if missing:
+            found.append(Finding("logging", table, f"isn't append-only, {', '.join(sorted(missing))} is off or missing"))
+
+    if conn.execute("select current_setting('pgaudit.log', true)").fetchone()[0] is None:
+        return found  # pgaudit isn't loaded here (CI), nothing to compare
+    settings = {role: value for role, value in conn.execute("""
+        select r.rolname, split_part(c, '=', 2) from pg_db_role_setting s
+        join pg_roles r on r.oid = s.setrole, unnest(s.setconfig) c
+        where s.setdatabase = 0 and c like 'pgaudit.log=%'""").fetchall()}
+    for login in policy.login_roles:
+        expected = policy.audit_classes(login)
+        if settings.get(login) != expected:
+            found.append(Finding("logging", login, f"pgaudit.log is {settings.get(login, 'not set')}, policy says {expected}"))
+    return found
+
+
 def find_drift(conn, policy: Policy) -> list[Finding]:
     admin = conn.execute("select current_user").fetchone()[0]
     listed = policy
     policy = with_requests(policy, conn)
     return (check_roles(conn, policy, admin) + check_schemas(conn, policy) + check_relations(conn, policy)
-            + check_functions(conn, policy) + check_default_privileges(conn, policy) + check_rules(conn, listed))
+            + check_functions(conn, policy) + check_default_privileges(conn, policy) + check_rules(conn, listed)
+            + check_logging(conn, policy))
 
 
 def main() -> int:

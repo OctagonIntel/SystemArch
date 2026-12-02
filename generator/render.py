@@ -14,7 +14,7 @@ env = Environment(
 )
 env.filters["sql_literal"] = lambda s: "'" + str(s).replace("'", "''") + "'"
 env.filters["sql_array"] = lambda xs: "ARRAY[" + ", ".join(env.filters["sql_literal"](x) for x in xs) + "]::text[]"
-TEMPLATES = ("roles.sql.j2", "grants.sql.j2", "rules.sql.j2", "members.sql.j2")
+TEMPLATES = ("roles.sql.j2", "logging.sql.j2", "grants.sql.j2", "rules.sql.j2", "members.sql.j2")
 
 
 def _rules(policy: Policy) -> dict:
@@ -46,7 +46,8 @@ def _rules(policy: Policy) -> dict:
 
 
 def render(policy: Policy) -> tuple[str, ...]:
-    """Returns the four parts: 1 runs as admin, 2 to 4 as the owner after the DDL."""
+    """Returns five parts: roles as admin before the DDL, logging as admin after it,
+    then grants, rules and members as the owner."""
     roles = list(policy.roles.values())
     ctx = {
         "owner": policy.owner,
@@ -55,6 +56,8 @@ def render(policy: Policy) -> tuple[str, ...]:
         "builders": sorted(policy.builders),
         "people": policy.people,
         "human_groups": [r.name for r in roles if r.type == "human"],
+        "logins": policy.login_roles,
+        "policy": policy,
         **_rules(policy),
     }
     return tuple(env.get_template(t).render(ctx) for t in TEMPLATES)

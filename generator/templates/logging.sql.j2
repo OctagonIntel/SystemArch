@@ -1,0 +1,29 @@
+-- Generated from policy/*.yaml. Don't edit.
+-- Part 1b, as admin after the DDL (ADR-010): the event triggers that log access changes
+-- into the audit schema, and what pgaudit logs for each login.
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_event_trigger WHERE evtname = 'audit_access_changes') THEN
+    CREATE EVENT TRIGGER audit_access_changes ON ddl_command_end EXECUTE FUNCTION audit.log_access_change();
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_event_trigger WHERE evtname = 'audit_access_drops') THEN
+    CREATE EVENT TRIGGER audit_access_drops ON sql_drop EXECUTE FUNCTION audit.log_access_change();
+  END IF;
+END
+$$;
+ALTER EVENT TRIGGER audit_access_changes ENABLE;
+ALTER EVENT TRIGGER audit_access_drops ENABLE;
+
+-- Only where pgaudit is loaded. CI's postgres:17 image doesn't have it.
+DO $$
+BEGIN
+  IF current_setting('pgaudit.log', true) IS NULL THEN
+    RAISE NOTICE 'pgaudit isn''t loaded, so queries aren''t logged here (ADR-010)';
+    RETURN;
+  END IF;
+{% for login in logins %}
+  ALTER ROLE {{ login }} SET pgaudit.log = {{ policy.audit_classes(login) | sql_literal }};
+{% endfor %}
+END
+$$;
