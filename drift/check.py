@@ -218,13 +218,15 @@ def check_rules(conn, policy: Policy) -> list[Finding]:
         actual_people = {tuple(r) for r in conn.execute(
             "select login, name, department, array_to_string(groups, ',') from governance.people").fetchall()}
         actual_req = {tuple(r) for r in conn.execute(
-            "select group_name, purpose, max_days, array_to_string(approvers, ',') from governance.request_rules").fetchall()}
+            "select group_name, purpose, max_days, array_to_string(approvers, ','), approvals, "
+            "array_to_string(blocked_groups, ',') from governance.request_rules").fetchall()}
     expected = {(a["role"], a["schema"], a["table"], ",".join(a["privileges"]), a["clearance_rank"],
                  ",".join(a["regions"]) if a["regions"] else None) for a in rules["table_access"]}
     expected_cls = {(c["table"], c["column"], c["level"]) for c in rules["classification"]}
     expected_rf = {(f["schema"], f["table"], f["column"]) for f in rules["row_filters"]}
     expected_people = {(p.login, p.name, p.department, ",".join(p.groups)) for p in policy.people}
-    expected_req = {(r["group"], r["purpose"], r["max_days"], ",".join(r["approvers"])) for r in rules["request_rules"]}
+    expected_req = {(r["group"], r["purpose"], r["max_days"], ",".join(r["approvers"]), r["approvals"],
+                     ",".join(r["blocked"])) for r in rules["request_rules"]}
     return (_diff("rules", "governance.table_access", expected, actual, "row")
             + _diff("rules", "governance.column_classification", expected_cls, actual_cls, "row")
             + _diff("rules", "governance.people", expected_people, actual_people, "row")

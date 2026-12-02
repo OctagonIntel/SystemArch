@@ -81,6 +81,10 @@ logging:
   people: [read, write, function, role, ddl, misc_set]
   service: [write, role, ddl]
 
+# ADR-011. People in these groups can't ask for any other group or approve requests,
+# so the auditor never holds the access they audit.
+independent: [auditor]
+
 # ADR-009. Every person in people.yaml is also in these groups.
 everyone: [requester]
 
@@ -235,6 +239,20 @@ roles:
       marts.dim_customer: [SELECT]
       marts_restricted.fct_tickets: {privileges: [SELECT], clearance: internal}
       marts_restricted.dim_customer: {privileges: [SELECT], clearance: confidential}
+
+  # ADR-011. Nobody holds this. Two different approvers must say yes, it lasts a day at most,
+  # and every query is logged under the person's own login (ADR-010). End it once the incident is over.
+  break_glass:
+    type: human
+    purpose: Emergency read of every clear-text column in every region, while an incident is fixed
+    regions: all
+    request: {approvers: [amara.okafor, priya.nair, tom.whitfield], approvals: 2, max_days: 1}
+    schemas:
+      marts: [USAGE]
+      marts_restricted: [USAGE]
+    tables:
+      marts.*: [SELECT]
+      marts_restricted.*: {privileges: [SELECT], clearance: restricted}
 
   auditor:
     type: human
