@@ -42,7 +42,7 @@ Logging per login, not per table, means a new mart is covered from its first que
 
 - **Grants don't say which table.** Postgres doesn't pass the object of a GRANT or REVOKE to event triggers. The statement column has it, and drift compares the result anyway.
 - **Not logged:** `GRANT group TO person` done by hand, ALTER TABLE (turning RLS off, for example) and ALTER ROLE. Drift catches every one of these, and Supabase's `log_statement = ddl` puts them in the server log.
-- **The admin can get round it.** `postgres` can disable the event triggers or insert a fake policy run. Drift flags disabled triggers and missing append-only triggers. Watching the admin properly is the job of break-glass (ADR-011).
+- **The admin can get round it.** `postgres` can disable the event triggers or insert a fake policy run. Drift flags disabled triggers and missing append-only triggers. Break-glass (ADR-011) gives people a logged route for emergencies, so nobody needs the admin login to read data.
 - **Superusers aren't logged.** Supabase runs event triggers only for non-superusers. Its own `supabase_admin` work is outside our policy anyway.
 - **Volume.** A policy run writes about 400 rows, since it revokes and re-grants everything, and a dbt build about 50. Fine at this size. At scale I'd keep only direct changes per row, and keep the policy runs as a summary.
 - **Query logs aren't in the warehouse.** On Supabase they're in the Logs Explorer and expire with the plan's log retention. Shipping them into `audit` needs the Management API and a token, so it's in [at-scale.md](../at-scale.md) for now.

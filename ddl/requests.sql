@@ -11,6 +11,10 @@ CREATE TABLE IF NOT EXISTS governance.request_rules (
     max_days   int    NOT NULL CHECK (max_days > 0),
     approvers  text[] NOT NULL
 );
+-- ADR-011. How many different approvers must say yes, and which groups' members can't ask at all.
+ALTER TABLE governance.request_rules
+    ADD COLUMN IF NOT EXISTS approvals      int    NOT NULL DEFAULT 1 CHECK (approvals > 0),
+    ADD COLUMN IF NOT EXISTS blocked_groups text[] NOT NULL DEFAULT '{}';
 
 CREATE TABLE IF NOT EXISTS governance.people (
     login      text   PRIMARY KEY,
@@ -36,6 +40,9 @@ CREATE TABLE IF NOT EXISTS governance.access_requests (
     ended_by     text,
     ended_at     timestamptz
 );
+-- Everyone who has approved so far. A request is granted once enough different people have.
+ALTER TABLE governance.access_requests ADD COLUMN IF NOT EXISTS approved_by text[] NOT NULL DEFAULT '{}';
+
 -- One open request or grant per person and group.
 CREATE UNIQUE INDEX IF NOT EXISTS access_requests_one_open
     ON governance.access_requests (login, group_name) WHERE status IN ('pending', 'approved');
@@ -135,6 +142,15 @@ BEGIN
     IF pg_has_role(me, p_group, 'USAGE') THEN
         RAISE EXCEPTION 'You already have %', p_group;
     END IF;
+    -- The auditor stays independent: never holds business data, even for a day (ADR-011).
+    IF EXISTS (SELECT 1 FROM unnest(rule.blocked_groups) g WHERE pg_has_role(me, g, 'USAGE')) THEN
+        RAISE EXCEPTION 'People in % can''t ask for other groups, so the audit stays independent',
+            array_to_string(rule.blocked_groups, ', ') USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    IF (SELECT count(*) FROM unnest(rule.approvers) a WHERE a <> me) < rule.approvals THEN
+        RAISE EXCEPTION 'Not enough people besides you can approve % (it needs %), and nobody approves their own request',
+            p_group, rule.approvals USING ERRCODE = 'insufficient_privilege';
+    END IF;
     IF EXISTS (SELECT 1 FROM governance.access_requests
                 WHERE login = me AND group_name = p_group AND status = 'pending') THEN
         RAISE EXCEPTION 'You already asked for %. It''s waiting for an approver', p_group;
@@ -192,10 +208,18 @@ BEGIN
         IF req.days > rule.max_days THEN
             RAISE EXCEPTION '% can now be granted for at most % days. Ask for a new request', req.group_name, rule.max_days;
         END IF;
+        IF me = ANY (req.approved_by) THEN
+            RAISE EXCEPTION 'You already approved request %. It needs someone else now', p_id;
+        END IF;
+        -- ADR-011. Not enough yet: record this approval and wait for the next one.
+        IF cardinality(req.approved_by) + 1 < rule.approvals THEN
+            UPDATE governance.access_requests SET approved_by = approved_by || me WHERE id = p_id;
+            RETURN 'waiting';
+        END IF;
         EXECUTE format('GRANT %I TO %I WITH INHERIT TRUE, SET FALSE', req.group_name, req.login);
         UPDATE governance.access_requests
-           SET status = 'approved', decided_by = me, decided_at = now(), note = nullif(trim(p_note), ''),
-               expires_at = now() + make_interval(days => req.days)
+           SET status = 'approved', approved_by = approved_by || me, decided_by = me, decided_at = now(),
+               note = nullif(trim(p_note), ''), expires_at = now() + make_interval(days => req.days)
          WHERE id = p_id;
         RETURN 'approved';
     END IF;
@@ -239,11 +263,16 @@ CREATE OR REPLACE VIEW governance.request_history AS
 SELECT a.id, a.login, coalesce(p.name, a.login) AS name, coalesce(p.department, '') AS department,
        a.group_name, a.reason, a.days, a.status, a.requested_at,
        coalesce(d.name, a.decided_by) AS decided_by, a.decided_at, a.note, a.expires_at,
-       coalesce(e.name, a.ended_by) AS ended_by, a.ended_at
+       coalesce(e.name, a.ended_by) AS ended_by, a.ended_at,
+       array(SELECT coalesce(x.name, b.login) FROM unnest(a.approved_by) WITH ORDINALITY b(login, n)
+             LEFT JOIN governance.people x ON x.login = b.login ORDER BY b.n) AS approved_by,
+       a.approved_by AS approved_by_logins,
+       coalesce(r.approvals, 1) AS approvals_needed
 FROM governance.access_requests a
 LEFT JOIN governance.people p ON p.login = a.login
 LEFT JOIN governance.people d ON d.login = a.decided_by
-LEFT JOIN governance.people e ON e.login = a.ended_by;
+LEFT JOIN governance.people e ON e.login = a.ended_by
+LEFT JOIN governance.request_rules r ON r.group_name = a.group_name;
 REVOKE ALL ON governance.request_history FROM PUBLIC;
 
 CREATE OR REPLACE FUNCTION governance.my_requests()

@@ -40,6 +40,7 @@ class RequestRule:
     """ADR-009. Who may approve a request for this group, and for how long at most."""
     approvers: tuple[str, ...]  # logins
     max_days: int
+    approvals: int = 1  # how many different approvers must say yes (ADR-011)
 
 
 @dataclass
@@ -83,7 +84,8 @@ class Policy:
     people: list[Person] = field(default_factory=list)
     platform_readers: set[str] = field(default_factory=set)
     everyone: tuple[str, ...] = ()
-    logging: dict[str, tuple[str, ...]] = field(default_factory=dict)  # "people"/"service" -> pgaudit classes
+    logging: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    independent: tuple[str, ...] = ()  # people in these groups can't request any other group (ADR-011)  # "people"/"service" -> pgaudit classes
 
     def audit_classes(self, login: str) -> str:
         """pgaudit.log for a login, as Postgres shows it back (ADR-010). 'none' if nothing is logged."""
@@ -273,7 +275,10 @@ def load_policy(path: Path = POLICY_FILE, people_path: Path = PEOPLE_FILE) -> Po
                 raise PolicyError(f"{name}: request.max_days must be a whole number of days")
             if not isinstance(approvers, list) or not approvers:
                 raise PolicyError(f"{name}: request.approvers must list at least one person id")
-            role.request = RequestRule(tuple(str(a) for a in approvers), days)
+            approvals = req.get("approvals", 1)
+            if not isinstance(approvals, int) or isinstance(approvals, bool) or not 1 <= approvals <= len(approvers):
+                raise PolicyError(f"{name}: request.approvals must be between 1 and the number of approvers")
+            role.request = RequestRule(tuple(str(a) for a in approvers), days, approvals)
 
         roles[name] = role
 
@@ -296,9 +301,21 @@ def load_policy(path: Path = POLICY_FILE, people_path: Path = PEOPLE_FILE) -> Po
         unknown = [a for a in role.request.approvers if a not in ids]
         if unknown:
             raise PolicyError(f"{role.name}: approvers {unknown} aren't in people.yaml")
-        role.request = RequestRule(tuple(ids[a] for a in role.request.approvers), role.request.max_days)
+        role.request = RequestRule(tuple(ids[a] for a in role.request.approvers), role.request.max_days,
+                                   role.request.approvals)
     policy.platform_readers = set(data.get("platform_readers") or [])
     policy.logging = _logging(data.get("logging"))
+
+    policy.independent = tuple(data.get("independent") or [])
+    for g in policy.independent:
+        if g not in roles or roles[g].type != "human":
+            raise PolicyError(f"independent: {g!r} isn't a human group")
+        if roles[g].request:
+            raise PolicyError(f"independent: {g} can't itself be requested")
+        approving = [r.name for r in policy.requestable for p in policy.people
+                     if g in p.groups and p.login in r.request.approvers]
+        if approving:
+            raise PolicyError(f"independent: people in {g} can't approve requests, but one approves {approving[0]}")
     return policy
 
 

@@ -2,6 +2,8 @@
 not just the ones in the policy."""
 import pytest
 
+from generator.expected import with_requests
+
 PERSON = "shobj_description(r.oid, 'pg_authid') like 'person: %%'"
 
 
@@ -77,7 +79,9 @@ def test_only_hr_and_payroll_see_restricted_ids(admin, policy, trusted, column):
     readers = roles_where(admin, trusted, """
         r.rolname <> all(%s) and has_column_privilege(r.oid, 'marts_restricted.dim_employee', %s, 'SELECT')""",
         (list(builders), column))
-    allowed = {"hr", "payroll"} | {p.login for p in policy.people if {"hr", "payroll"} & set(p.groups)}
+    # break_glass too, held only with two approvals for a day at most (ADR-011)
+    groups = {"hr", "payroll", "break_glass"}
+    allowed = groups | {p.login for p in with_requests(policy, admin).people if groups & set(p.groups)}
     assert readers <= allowed, f"Unexpected readers of {column}: {sorted(readers - allowed)}"
 
 

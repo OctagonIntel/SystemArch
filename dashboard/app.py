@@ -52,12 +52,13 @@ def signed_in(view):
     return wrapper
 
 
-def run(sql_text, *params, ok: str):
-    """Calls a governance function and shows the database's own message if it refuses."""
+def run(sql_text, *params, ok):
+    """Calls a governance function and shows the database's own message if it refuses.
+    `ok` is the message on success, or a function of what the call returned."""
     try:
         with db() as conn:
-            conn.execute(sql_text, params)
-        flash(ok, "ok")
+            result = conn.execute(sql_text, params).fetchone()[0]
+        flash(ok(result) if callable(ok) else ok, "ok")
     except psycopg.Error as e:
         flash(e.diag.message_primary or str(e), "error")
 
@@ -157,7 +158,8 @@ def approvals():
 def decide(rid):
     approve = request.form.get("decision") == "approve"
     run("select governance.decide_request(%s, %s, %s)", rid, approve, request.form.get("note"),
-        ok="Approved. They have access now." if approve else "Rejected")
+        ok=lambda status: {"approved": "Approved. They have access now.",
+                           "waiting": "Approved. It needs one more approver before they get access."}.get(status, "Rejected"))
     return redirect(url_for("approvals"))
 
 
