@@ -1,0 +1,4 @@
+# Finished access reviews (ADR-016). After signing off a report, add a line and open a pull request:
+#   - {date: 2026-12-31, by: Noah Clarke}
+# The next report lists what changed from that date on.
+reviews: []
