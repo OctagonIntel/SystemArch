@@ -127,14 +127,13 @@ def expected_cell(policy: Policy, login: Login, t: Table) -> Cell:
 
 def live_tables(conn, policy: Policy) -> list[Table]:
     out = []
-    for oid, schema, name, owner in conn.execute("""
-            select c.oid, n.nspname, c.relname, pg_get_userbyid(c.relowner)
+    for schema, name, owner, cols in conn.execute("""
+            select n.nspname, c.relname, pg_get_userbyid(c.relowner),
+                   array(select attname::text from pg_attribute
+                         where attrelid = c.oid and attnum > 0 and not attisdropped order by attnum)
             from pg_class c join pg_namespace n on n.oid = c.relnamespace
-            where n.nspname = any(%s) and c.relkind in ('r', 'p', 'v', 'm') order by 2, 3""",
+            where n.nspname = any(%s) and c.relkind in ('r', 'p', 'v', 'm') order by 1, 2""",
             (list(policy.schemas),)).fetchall():
-        cols = [r[0] for r in conn.execute(
-            "select attname from pg_attribute where attrelid = %s and attnum > 0 and not attisdropped order by attnum",
-            (oid,)).fetchall()]
         out.append(Table(schema, name, cols, owner, policy.row_filters.get(f"{schema}.{name}"),
                          hashed=_hashed(policy, schema, name, cols)))
     return out

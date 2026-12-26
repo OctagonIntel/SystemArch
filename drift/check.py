@@ -10,6 +10,7 @@ import argparse
 import json
 import re
 import sys
+from collections import defaultdict
 from dataclasses import asdict, dataclass
 
 from common.db import admin_connect, as_role
@@ -81,26 +82,31 @@ def check_roles(conn, policy: Policy, admin: str) -> list[Finding]:
     return found
 
 
-def _acl(conn, query: str, params) -> set[tuple[str, str]]:
-    return {(g, p) for g, p in conn.execute(query, params).fetchall()}
+def _acls(conn, query: str, params) -> dict[object, set[tuple[str, str]]]:
+    """Grants per object, all from one query. One query per object takes a minute against Supabase."""
+    out = defaultdict(set)
+    for obj, grantee, priv in conn.execute(query, params).fetchall():
+        out[obj].add((grantee, priv))
+    return out
 
 
 def check_schemas(conn, policy: Policy) -> list[Finding]:
     found = []
-    for schema in policy.schemas:
-        row = conn.execute(
-            "select pg_get_userbyid(nspowner) from pg_namespace where nspname = %s", (schema,)).fetchone()
-        if row is None:
+    names = list(policy.schemas)
+    owners = dict(conn.execute(
+        "select nspname, pg_get_userbyid(nspowner) from pg_namespace where nspname = any(%s)", (names,)).fetchall())
+    grants = _acls(conn, """
+        select n.nspname, case a.grantee when 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end, a.privilege_type
+        from pg_namespace n, aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a
+        where n.nspname = any(%s) and a.grantee <> n.nspowner""", (names,))
+    for schema in names:
+        if schema not in owners:
             found.append(Finding("schema", schema, "doesn't exist"))
             continue
-        if row[0] != policy.owner:
-            found.append(Finding("schema", schema, f"owned by {row[0]}, should be {policy.owner}"))
-        actual = _acl(conn, """
-            select case a.grantee when 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end, a.privilege_type
-            from pg_namespace n, aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a
-            where n.nspname = %s and a.grantee <> n.nspowner""", (schema,))
+        if owners[schema] != policy.owner:
+            found.append(Finding("schema", schema, f"owned by {owners[schema]}, should be {policy.owner}"))
         expected = {(r.name, p) for r in policy.roles.values() for p in r.schema_grants.get(schema, ())}
-        found += _diff("schema", schema, expected, actual, "grant")
+        found += _diff("schema", schema, expected, grants[schema], "grant")
     return found
 
 
@@ -111,6 +117,26 @@ def check_relations(conn, policy: Policy) -> list[Finding]:
         from pg_class c join pg_namespace n on n.oid = c.relnamespace
         where n.nspname = any(%s) and c.relkind = any(%s)
         order by 2, 3""", (list(policy.schemas), list(RELKINDS))).fetchall()
+    oids = [r[0] for r in rels]
+    all_columns, all_policies = defaultdict(list), defaultdict(list)
+    for oid, column in conn.execute("""
+            select attrelid, attname from pg_attribute
+            where attrelid = any(%s) and attnum > 0 and not attisdropped order by attrelid, attnum""", (oids,)).fetchall():
+        all_columns[oid].append(column)
+    for oid, *rls_policy in conn.execute("""
+            select polrelid, polname, array(select rolname from pg_roles where oid = any(polroles) order by 1),
+                   polcmd, polpermissive, pg_get_expr(polqual, polrelid)
+            from pg_policy where polrelid = any(%s)""", (oids,)).fetchall():
+        all_policies[oid].append(rls_policy)
+    table_grants = _acls(conn, """
+        select c.oid, case a.grantee when 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end, a.privilege_type
+        from pg_class c, aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
+        where c.oid = any(%s) and a.grantee <> c.relowner""", (oids,))
+    column_grants = _acls(conn, """
+        select att.attrelid, case a.grantee when 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end,
+               att.attname || ' ' || a.privilege_type
+        from pg_attribute att, aclexplode(att.attacl) a
+        where att.attrelid = any(%s) and att.attnum > 0 and att.attacl is not null""", (oids,))
 
     for oid, schema, table, owner, rls in rels:
         obj = f"{schema}.{table}"
@@ -118,9 +144,7 @@ def check_relations(conn, policy: Policy) -> list[Finding]:
         if owner != policy.owner and owner not in creators:
             found.append(Finding("owner", obj, f"owned by {owner}, who can't create in {schema}"))
 
-        columns = [r[0] for r in conn.execute(
-            "select attname from pg_attribute where attrelid = %s and attnum > 0 and not attisdropped order by attnum",
-            (oid,)).fetchall()]
+        columns = all_columns[oid]
 
         expected_table, expected_cols, expected_policies = set(), set(), {}
         for role in policy.roles:
@@ -136,26 +160,14 @@ def check_relations(conn, policy: Policy) -> list[Finding]:
             if access.regions is not None:
                 expected_policies[f"{role}_rows"] = (role, access.regions)
 
-        actual_table = _acl(conn, """
-            select case a.grantee when 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end, a.privilege_type
-            from pg_class c, aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
-            where c.oid = %s and a.grantee <> c.relowner""", (oid,))
-        actual_cols = _acl(conn, """
-            select case a.grantee when 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end,
-                   att.attname || ' ' || a.privilege_type
-            from pg_attribute att, aclexplode(att.attacl) a
-            where att.attrelid = %s and att.attnum > 0 and att.attacl is not null""", (oid,))
-        found += _diff("grant", obj, expected_table, actual_table, "table grant")
-        found += _diff("grant", obj, expected_cols, actual_cols, "column grant")
+        found += _diff("grant", obj, expected_table, table_grants[oid], "table grant")
+        found += _diff("grant", obj, expected_cols, column_grants[oid], "column grant")
 
         filtered = obj in policy.row_filters
         if rls != filtered:
             found.append(Finding("rls", obj, f"row level security is {'on' if rls else 'off'}, policy says {'on' if filtered else 'off'}"))
         actual_policies = {}
-        for name, roles, cmd, permissive, qual in conn.execute("""
-                select polname, array(select rolname from pg_roles where oid = any(polroles) order by 1),
-                       polcmd, polpermissive, pg_get_expr(polqual, polrelid)
-                from pg_policy where polrelid = %s""", (oid,)).fetchall():
+        for name, roles, cmd, permissive, qual in all_policies[oid]:
             if cmd != "r" or not permissive or len(roles) != 1:
                 found.append(Finding("rls", obj, f"policy {name} isn't a single-role permissive SELECT policy"))
                 continue
@@ -182,15 +194,16 @@ def _fmt(p):
 
 def check_functions(conn, policy: Policy) -> list[Finding]:
     found = []
-    for oid, schema, name in conn.execute("""
-            select p.oid, n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-            where n.nspname = any(%s)""", (list(policy.schemas),)).fetchall():
-        actual = _acl(conn, """
-            select case a.grantee when 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end, a.privilege_type
-            from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
-            where p.oid = %s and a.grantee <> p.proowner""", (oid,))
+    functions = conn.execute("""
+        select p.oid, n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = any(%s)""", (list(policy.schemas),)).fetchall()
+    grants = _acls(conn, """
+        select p.oid, case a.grantee when 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end, a.privilege_type
+        from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+        where p.oid = any(%s) and a.grantee <> p.proowner""", ([f[0] for f in functions],))
+    for oid, schema, name in functions:
         expected = {(r.name, p) for r in policy.roles.values() for p in r.function_grants.get(f"{schema}.{name}", ())}
-        found += _diff("function", f"{schema}.{name}", expected, actual, "grant")
+        found += _diff("function", f"{schema}.{name}", expected, grants[oid], "grant")
     return found
 
 
