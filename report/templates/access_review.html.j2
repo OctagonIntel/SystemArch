@@ -43,7 +43,8 @@ body {
 main { max-width: 1240px; margin: 0 auto; padding: 32px 16px 64px; }
 h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
 h2 { font-size: 18px; margin: 48px 0 4px; }
-h2 + p.lede { margin-top: 0; }
+h3 { font-size: 15px; margin: 24px 0 4px; }
+h2 + p.lede, h3 + p.lede { margin-top: 0; }
 .lede, .meta { color: var(--text-2); }
 .meta { font-size: 13px; }
 .meta span + span::before { content: " · "; }
@@ -104,6 +105,7 @@ table.list { width: 100%; border-collapse: collapse; font-size: 13px; }
 .list th, .list td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
 .list th { color: var(--text-2); font-weight: 500; }
 .list td.lv { white-space: nowrap; }
+.stmt { overflow-wrap: anywhere; white-space: pre-wrap; }
 .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
 .who-list span { white-space: nowrap; }
 .who-list span + span::before { content: ", "; color: var(--text-2); }
@@ -162,6 +164,7 @@ details .inner { padding: 4px 14px 12px; overflow-x: auto; }
   <div class="tile"><div class="n">{{ restricted_people|length }}</div><div class="k">People who read {{ review.levels[-1] }} data</div></div>
   {% if review.mode == "live" %}
   <div class="tile {{ 'bad' if problems or review.drift }}"><div class="n">{{ problems|length + review.drift|length }}</div><div class="k">Differences from the policy</div></div>
+  <div class="tile"><div class="n">{{ changes.by_hand|sum(attribute="times") }}</div><div class="k">Changes made by hand {{ "since " ~ changes.since if changes.since else "in the log" }}</div></div>
   {% else %}
   <div class="tile"><div class="n">{{ review.tables|length }}</div><div class="k">Tables the policy names</div></div>
   {% endif %}
@@ -248,6 +251,66 @@ details .inner { padding: 4px 14px 12px; overflow-x: auto; }
 {% endif %}
 {% endif %}
 
+{% if changes %}
+<h2 id="changes">Changes since the last review</h2>
+<p class="lede">
+{% if changes.reviewer %}From {{ changes.since }}, when {{ changes.reviewer }} did the last review.
+{% elif changes.since %}From {{ changes.since }}, the date this report was asked for.
+{% else %}No review is recorded yet in <code>report/reviews.yaml</code>, so this is everything in the log.
+{% endif %}
+Times are UTC.</p>
+
+<h3>Made by hand</h3>
+{% if changes.by_hand %}
+<p class="lede">Grants and row rules changed outside <code>just apply-policy</code> and dbt. Each one needs an explanation, even if it was undone.</p>
+<table class="list">
+  <thead><tr><th>Last</th><th>Login</th><th>What ran</th><th>Times</th></tr></thead>
+  <tbody>
+  {% for c in changes.by_hand %}
+  <tr><td class="lv">{{ when(c.last_at) }}</td><td><code>{{ c.db_user }}</code></td>
+      <td><code class="stmt">{{ c.statement or c.command ~ " " ~ (c.object or "") }}</code></td><td>{{ c.times }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="lede">None.</p>
+{% endif %}
+
+<h3>Temporary access</h3>
+{% if changes.requests %}
+<table class="list">
+  <thead><tr><th>Who</th><th>Group</th><th>Why</th><th>Approved by</th><th>From</th><th>Until</th></tr></thead>
+  <tbody>
+  {% for r in changes.requests %}
+  <tr><td>{{ r.name }}</td><td><code>{{ r.group_name }}</code></td><td>{{ r.reason }}</td>
+      <td>{{ r.approved_by|join(", ") }}</td><td class="lv">{{ when(r.decided_at) }}</td>
+      <td>{% if r.status == "approved" %}{{ when(r.expires_at) }} <small class="muted">still running</small>{% else %}{{ when(r.ended_at) }} <small class="muted">{{ "expired" if r.status == "expired" else "ended by " ~ r.ended_by }}</small>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="lede">No requests were granted or ended.</p>
+{% endif %}
+{% if changes.rejected %}<p class="lede">{{ changes.rejected }} request{{ "s were" if changes.rejected != 1 else " was" }} rejected.</p>{% endif %}
+
+<h3>Policy runs</h3>
+{% if changes.runs %}
+<table class="list">
+  <thead><tr><th>When</th><th>Run by</th><th>Commit</th><th>Policy</th></tr></thead>
+  <tbody>
+  {% for r in changes.runs %}
+  <tr><td class="lv">{{ when(r.at) }}</td><td>{{ r.run_by }}</td><td><code>{{ r.git_commit or "unknown" }}</code></td>
+      <td>{{ "changed" if r.policy_changed else "same as the run before" }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="lede"><code>+dirty</code> means the policy files had edits that weren't committed.</p>
+{% else %}
+<p class="lede">None.</p>
+{% endif %}
+<p class="lede">dbt re-applied access after its builds ({{ changes.reapplied }} log rows). Group membership, ALTER TABLE and ALTER ROLE done by hand aren't in the log. If they left access different from the policy, it's under <a href="#differences">Differences</a>.</p>
+{% endif %}
+
 <h2>People and service accounts</h2>
 <p class="lede">The same access, written out per login. This is the list a manager confirms in a review.</p>
 {% for d in details %}
@@ -296,7 +359,7 @@ details .inner { padding: 4px 14px 12px; overflow-x: auto; }
 </table>
 
 <h2>Sign-off</h2>
-<p class="lede">The reviewer confirms each person's access is still needed, or lists what should change in <code>policy/people.yaml</code> or <code>policy/access.yaml</code>.</p>
+<p class="lede">The reviewer confirms each person's access is still needed, or lists what should change in <code>policy/people.yaml</code> or <code>policy/access.yaml</code>. Then add the review to <code>report/reviews.yaml</code>, so the next report starts from it.</p>
 <div class="signoff">
   <div>Reviewer</div><div>Date</div><div>Approved / changes needed</div>
 </div>

@@ -2,6 +2,7 @@
 
     python -m report.build                 read the live database and compare it with the policy
     python -m report.build --policy-only   what the policy grants, no database needed
+    python -m report.build --since 2026-12-01   list changes from that date, not from the last review
 
 Writes report/out/access-review-<date>.html. The live report reads the catalog as admin,
 the same way the drift check does. It never logs in as anyone.
@@ -9,7 +10,7 @@ the same way the drift check does. It never logs in as anyone.
 import argparse
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from itertools import groupby
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoes
 
 from common.db import REPO, admin_connect
 from generator.policy import PolicyError, load_policy
+from report.changes import Changes, collect_changes, last_review
 from report.collect import HASHED_SCHEMA, SOURCE_SCHEMAS, Cell, Review, collect, column_level
 
 OUT_DIR = REPO / "report" / "out"
@@ -118,7 +120,7 @@ def _sensitive(review: Review, policy) -> list[dict]:
     return sorted(rows, key=lambda r: -r["rank"])
 
 
-def build(review: Review, policy) -> str:
+def build(review: Review, policy, changes: Changes | None = None) -> str:
     login_groups = [
         {"title": f"People · {dept}" if kind == "person" else "Service accounts", "logins": list(items)}
         for (kind, dept), items in groupby(review.logins, key=lambda l: (l.kind, l.department))
@@ -140,6 +142,8 @@ def build(review: Review, policy) -> str:
 
     return env.get_template("access_review.html.j2").render(
         review=review,
+        changes=changes,
+        when=lambda t: t.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M") if t else "",
         generated=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         commit=_git(),
         login_groups=login_groups,
@@ -159,8 +163,12 @@ def build(review: Review, policy) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--policy-only", action="store_true", help="render what the policy grants, no database")
+    parser.add_argument("--since", type=date.fromisoformat, metavar="YYYY-MM-DD",
+                        help="list changes from this date, instead of from the last review in reviews.yaml")
     parser.add_argument("--out", type=Path, help="where to write the HTML")
     args = parser.parse_args()
+    if args.policy_only and args.since:
+        parser.error("--since needs the database, so it can't be used with --policy-only")
 
     try:
         policy = load_policy()
@@ -168,16 +176,19 @@ def main() -> int:
         print(f"Policy is invalid: {e}")
         return 1
 
+    changes = None
     if args.policy_only:
         review = collect(policy)
     else:
+        since, reviewer = (args.since, None) if args.since else last_review()
         with admin_connect(autocommit=True) as conn:
             review = collect(policy, conn)
+            changes = collect_changes(conn, since, reviewer)
 
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     out = args.out or OUT_DIR / f"access-review-{stamp}{'-policy' if args.policy_only else ''}.html"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(build(review, policy), encoding="utf-8")
+    out.write_text(build(review, policy, changes), encoding="utf-8")
 
     differences = sum(len(c.problems) for c in review.cells.values()) + len(review.drift)
     print(f"Access review written to {out.relative_to(REPO) if out.is_relative_to(REPO) else out}")

@@ -58,6 +58,10 @@ dashboard *args:
 expire:
     {{py}} -m generator.apply --expire
 
+# Open the project status board: progress, how to use it, decisions
+status:
+    {{py}} -c "import pathlib, webbrowser; webbrowser.open(pathlib.Path('docs/status.html').resolve().as_uri())"
+
 # List every difference between the live database and the policy
 drift:
     {{py}} -m drift.check

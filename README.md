@@ -2,7 +2,18 @@
 
 A small Postgres warehouse where access control is the point. Four fake source systems load into one warehouse, and every person and service account gets only the access it needs. That access is enforced in the database itself (grants, column masking, row-level security) and generated from a single policy file. Tests, drift detection and an access review report then prove who can see what.
 
+**Quick access:** [Status](#status) · [Running it](#running-it) · [Using it](#using-it) · [Asking for access](#asking-for-access) · [Access review](#the-access-review) · [Decisions](docs/decisions/README.md)
 
+## Status
+
+`just status` opens the [status board](docs/status.html) in your browser: progress, how to use each part, what's next, and every decision with the reason for it. GitHub only shows the page's code, so open it from a clone.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/status-dark.png">
+  <img alt="Status board: 16 decisions merged, 132 tests passing, 11 people, no differences from the policy. A chart shows the most sensitive data each group reads in clear text: analysts public only, support, sales and finance up to confidential, HR, payroll and break-glass up to restricted, the auditor no business data." src="docs/images/status-light.png">
+</picture>
+
+## How it works
 
 ```mermaid
 flowchart LR
@@ -63,7 +74,7 @@ Everything is enforced inside Postgres, in layers. Each one is driven by a part 
 
 ## The access review
 
-`just report` writes one HTML page in `report/out/`: every login against every table, showing the most sensitive data each can read unhashed, the regions it sees and whether it can write. Any cell where the database differs from the policy is marked red. Below the matrix it lists who reads each sensitive column, each person's access in full, and a sign-off block for the reviewer. CI attaches the latest one to every run.
+`just report` writes one HTML page in `report/out/`: every login against every table, showing the most sensitive data each can read unhashed, the regions it sees and whether it can write. Any cell where the database differs from the policy is marked red. Below the matrix it lists who reads each sensitive column, each person's access in full, what changed since the last review (access changed by hand, temporary access, policy runs), and a sign-off block for the reviewer. CI attaches the latest one to every run.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/access-review-dark.png">
@@ -104,6 +115,7 @@ just test                 # access tests as each person, SoD, drift
 just drift                # what differs between the database and the policy
 just report               # access review page in report/out
 just dashboard --demo     # ask for and approve access on http://127.0.0.1:5000
+just status               # project status board in your browser
 ```
 
 `just plan` shows the SQL the policy turns into without running it. Run `just` on its own to see every command.
@@ -141,7 +153,7 @@ Then `just plan` to see the SQL, open a PR, and once it's merged `just apply-pol
 
 **Add a column with personal data.** Every column of a `marts_restricted` table needs a level under `classification:`, and `just test` fails until it has one. Once it's classified, dbt hashes it in the `marts` copy and only roles with enough clearance see it in `marts_restricted`.
 
-**Review access.** Run `just report`, open the page in `report/out/`, check each person's access is still needed, and sign it off. `just report --policy-only` shows what a policy change would grant before it's applied, with no database needed.
+**Review access.** Run `just report`, open the page in `report/out/`, check each person's access is still needed, and look through what changed since the last review. Then sign it off by adding a line to `report/reviews.yaml` in a pull request, and the next report starts from that date. `just report --since 2026-12-01` starts from any other date. `just report --policy-only` shows what a policy change would grant before it's applied, with no database needed.
 
 **Something was changed by hand.** `audit.access_changes` shows who did it and when, `just drift` lists every difference from the policy, and `just apply-policy` puts it back. If the change was wanted, put it in the policy first.
 
