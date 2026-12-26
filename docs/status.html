@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<!-- Project status board. Open it with `just status`. Written by hand: update the lists in the script at the bottom. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SystemArch project status</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#dff1f7, #06222e);
+  --ink: light-dark(#06222e, #e4f4f9);
+  --soft: light-dark(#3d5b68, #9dbfcc);
+  --line: light-dark(#a9cedb, #1f4757);
+  --band: light-dark(#ffffff, #0a2d3b);
+  --panel: light-dark(#06222e, #0d3a4b);
+  --hot: #ff2e7e;
+  --hot-text: light-dark(#c20a55, #ff7aad);
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 Inter, system-ui, sans-serif; overflow-x: clip; }
+h1, h2, h3, .n { font-family: "Space Grotesk", Inter, system-ui, sans-serif; font-weight: 500; margin: 0; }
+h1 { font-size: clamp(34px, 4.4vw, 52px); line-height: 1.05; }
+h2 { font-size: clamp(26px, 3vw, 34px); line-height: 1.1; margin-bottom: 24px; }
+h3 { font-size: 20px; line-height: 1.25; }
+p { margin: 0; max-width: 64ch; }
+a { color: inherit; text-underline-offset: 3px; }
+a:focus-visible { outline: 3px solid var(--hot); outline-offset: 3px; }
+code { font: 500 14px ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+small { font-size: 14px; color: var(--soft); }
+ul, ol { list-style: none; margin: 0; padding: 0; }
+.wrap { padding: clamp(40px, 5vw, 72px) max(24px, calc((100vw - 1240px) / 2)); }
+.white { background: var(--band); }
+
+/* First screen: the finding on the left, who sees what on the right, running off the edge */
+.top { display: grid; grid-template-columns: 5fr 7fr; }
+.say { padding: clamp(32px, 4vw, 60px) clamp(24px, 3.5vw, 56px) clamp(32px, 4vw, 60px) max(24px, calc((100vw - 1240px) / 2));
+  display: flex; flex-direction: column; gap: 20px; }
+nav { display: flex; flex-wrap: wrap; gap: 0 22px; font-weight: 600; font-size: 15px; }
+nav a { padding: 11px 0; }
+.nums { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; margin-top: auto; padding-top: 12px; }
+.n { font-size: 46px; line-height: 1; display: block; }
+.panel { background: var(--panel); color: #e4f4f9; padding: clamp(28px, 3vw, 44px) clamp(20px, 3vw, 48px); }
+.panel { display: flex; flex-direction: column; }
+#groups { flex: 1; display: flex; flex-direction: column; }
+#groups .row { flex: 1; }
+.panel h2 { margin-bottom: 4px; }
+.panel small { color: #9dbfcc; }
+.row { display: grid; grid-template-columns: 1fr 52%; gap: 18px; align-items: center; padding: 9px 0; border-top: 1px solid #ffffff1f; }
+.row.head { border: 0; padding: 16px 0 6px; align-items: end; }
+.row b { display: block; font-weight: 600; line-height: 1.3; }
+.row small { display: block; line-height: 1.35; font-size: 13px; }
+.bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.bar i { height: 36px; background: #ffffff14; }
+.bar .l0 { background: #4f9db5; } .bar .l1 { background: #8cc9dc; } .bar .l2 { background: #dff1f7; } .bar .l3 { background: var(--hot); }
+.bar span { font-size: 13px; color: #c5dfe8; }
+.bar em { grid-column: 1 / -1; font-style: normal; font-size: 14px; color: #9dbfcc; }
+
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 28px 20px; }
+.steps li { border-top: 5px solid var(--ink); padding-top: 12px; }
+.steps .next { border-color: var(--hot); }
+.steps b { display: block; font-weight: 600; line-height: 1.3; }
+
+.rows li { display: grid; grid-template-columns: 4fr 6fr 3fr; gap: 6px 28px; padding: 18px 0; border-top: 1px solid var(--line); }
+.rows li:last-child { border-bottom: 1px solid var(--line); }
+.rows .cmd { justify-self: end; text-align: right; }
+.cmd code { display: inline-block; background: var(--ink); color: var(--bg); padding: 4px 10px; margin: 0 0 4px; }
+
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
+.list li { padding: 14px 0; border-top: 1px solid var(--line); }
+.list b { font-weight: 600; display: block; }
+.first { color: var(--hot-text); }
+
+.group { display: grid; grid-template-columns: 3fr 10fr; gap: 12px 32px; padding-top: 28px; }
+.group li { display: grid; grid-template-columns: 52px 5fr 6fr; gap: 4px 24px; padding: 16px 0; border-top: 1px solid var(--line); }
+.group b { display: block; font-weight: 600; }
+.group li > a { font-weight: 600; }
+
+@media (max-width: 900px) {
+  .top, .two, .group { grid-template-columns: 1fr; }
+  .rows li { grid-template-columns: 1fr; }
+  .rows .cmd { justify-self: start; text-align: left; margin-top: 4px; }
+}
+@media (max-width: 600px) {
+  .group li { grid-template-columns: 40px 1fr; }
+  .group li p { grid-column: 2; }
+  .row { grid-template-columns: 1fr; gap: 8px; }
+  .row.head > :first-child { display: none; }
+  .bar i { height: 18px; }
+  .bar span { font-size: 13px; overflow-wrap: normal; }
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="say">
+    <small>SystemArch, status on 26 December 2026</small>
+    <h1>The warehouse is built, and its access rules are tested.</h1>
+    <p>Four fake source systems load into one Postgres warehouse. A policy file says who can see what, and the database enforces it. Demo prep is what's left.</p>
+    <nav aria-label="Sections"><a href="#progress">Progress</a><a href="#use">How to use it</a><a href="#next">Next</a><a href="#decisions">Decisions</a></nav>
+    <div class="nums">
+      <div><span class="n">16</span><small>decisions made, all merged</small></div>
+      <div><span class="n">132</span><small>tests passing in the last full run on Supabase, 26 December</small></div>
+      <div><span class="n">11</span><small>people, each with their own login</small></div>
+      <div><span class="n">0</span><small>differences between the database and the policy</small></div>
+    </div>
+  </div>
+  <section class="panel" aria-labelledby="who">
+    <h2 id="who">Who sees what</h2>
+    <small>The most sensitive clear text each group can read. Everything else is hashed or hidden.</small>
+    <div class="row head"><span></span><div class="bar"><span>Public</span><span>Internal</span><span>Confiden&shy;tial</span><span>Restricted</span></div></div>
+    <div id="groups"></div>
+  </section>
+</header>
+
+<section class="white wrap" id="progress">
+  <h2>Progress</h2>
+  <ol class="steps" id="steps"></ol>
+</section>
+
+<section class="wrap" id="use">
+  <h2>How to use it</h2>
+  <ul class="rows" id="uses"></ul>
+</section>
+
+<section class="white wrap" id="next">
+  <div class="two">
+    <div><h2>What's next</h2><ul class="list" id="todo"></ul></div>
+    <div><h2>Known gaps, by choice</h2><ul class="list" id="gaps"></ul></div>
+  </div>
+</section>
+
+<section class="wrap" id="decisions">
+  <h2>Decisions, and why</h2>
+  <div id="adrs"></div>
+</section>
+
+<script>
+{
+  const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  const fill = (id, items, row) => { document.getElementById(id).innerHTML = items.map(row).join(""); };
+  const adrUrl = "https://github.com/OctagonIntel/SystemArch/blob/main/docs/decisions/";
+
+  // Group, what it's for, regions, highest level it reads in clear text (0 public to 3 restricted, -1 none)
+  const groups = [
+    ["analyst", "Reporting on hashed data", "all regions", 0],
+    ["support", "Tickets and customer contacts", "all regions", 2],
+    ["sales_eu, sales_us, sales_apac", "Customers and deals", "own region only", 2],
+    ["finance", "Invoices, deals and salaries", "all regions", 2],
+    ["hr", "Full employee records", "not split by region", 3],
+    ["payroll", "Payroll and tax filings", "not split by region", 3],
+    ["break_glass", "Emergencies, one day at most", "all regions", 3],
+    ["auditor", "Access log and request history", "", -1],
+  ];
+  const levels = ["public", "internal", "confidential", "restricted"];
+  fill("groups", groups, ([name, use, where, top]) => `<div class="row">
+    <div><b>${esc(name)}</b><small>${esc(use)}${where && ", " + esc(where)}</small></div>
+    <div class="bar" ${top < 0 ? "" : `role="img" aria-label="Up to ${levels[top]}"`}>${top < 0 ? "<em>No business data</em>"
+      : levels.map((_, i) => `<i class="${i <= top ? "l" + i : ""}"></i>`).join("")}</div></div>`);
+
+  fill("steps", [
+    ["Skeleton and Supabase", "Phase 0, 12 Nov"],
+    ["Fake sources, ingest, dbt", "Phase 1, 12 Nov"],
+    ["Policy as code", "Phase 2, 12 Nov"],
+    ["Access tests, drift check, CI", "Phase 3, 13 Nov"],
+    ["Access review report", "Phase 4, 26 Nov"],
+    ["Access requests and dashboard", "ADR-009, 2 Dec"],
+    ["Logging", "ADR-010, 2 Dec"],
+    ["Break-glass", "ADR-011, 25 Dec"],
+    ["Warehouse vs production", "ADR-002, 26 Dec"],
+    ["Changes since the last review", "In the report, 26 Dec"],
+    ["Presentation prep", "Next", "next"],
+  ], ([what, when, css]) => `<li class="${css || ""}"><b>${esc(what)}</b><small>${esc(when)}</small></li>`);
+
+  fill("uses", [
+    ["Ask for access, or approve it", "Ask for a group with a reason and a number of days. That group's approver decides, and the access ends on its own.", ["just dashboard --demo"]],
+    ["Handle an emergency", "Ask for break_glass. Two approvers have to say yes, it lasts a day at most, and queries are logged under your name.", ["just dashboard --demo"]],
+    ["Add or remove a person", "Edit people.yaml in a pull request, then apply it. Leavers lose their login, and the role stays for the audit trail.", ["just apply-policy"]],
+    ["Change what a group can do", "Edit access.yaml, look at the SQL it turns into, open a pull request, then apply it.", ["just plan", "just apply-policy"]],
+    ["Load new data", "Each source loads with its own account. dbt builds the tables and re-applies access.", ["just ingest", "just transform"]],
+    ["Review access", "One page with who can read what and what changed since the last review. Sign it off in report/reviews.yaml.", ["just report"]],
+    ["Check for changes made by hand", "Lists every difference from the policy. Applying the policy puts its access back.", ["just drift", "just apply-policy"]],
+    ["Set it up from scratch", "Installs everything, builds the warehouse and tests it as each person. Fill in .env first.", ["just setup", "just seed", "just test"]],
+  ], ([task, how, cmds]) => `<li><h3>${esc(task)}</h3><p>${esc(how)}</p><div class="cmd">${
+    cmds.map(c => `<code>${esc(c)}</code>`).join("<br>")}</div></li>`);
+
+  fill("todo", [
+    ["Practise the demo", "Make a grant by hand, show the log, the tests and drift catching it, then put it back."],
+    ["Finish at-scale.md", "The notes on what I'd do differently in a real company."],
+    ["Do the first access review", "Nothing is recorded in report/reviews.yaml yet, so the report still lists everything in the log."],
+    ["Wake Supabase before a demo", "The free project pauses after about a week without use."],
+  ], ([what, why], i) => `<li><b class="${i ? "" : "first"}">${esc(what)}</b><small>${esc(why)}</small></li>`);
+
+  fill("gaps", [
+    ["Nobody is alerted about break-glass", "Approvers and the auditor see it in the dashboard. A real setup would message the incident channel."],
+    ["Break-glass is counted in days", "The holder can end it early, and the history shows whether they did."],
+    ["Some changes by hand aren't in the access log", "Group membership, ALTER TABLE and ALTER ROLE. The drift check catches what they leave behind."],
+    ["Query logs stay in Supabase", "They're in its Logs Explorer, not in the warehouse."],
+    ["Loads are run by hand", "The data is only as fresh as the last one."],
+  ], ([what, why]) => `<li><b>${esc(what)}</b><small>${esc(why)}</small></li>`);
+
+  // Group title, then: file, question, decision, why
+  fill("adrs", [
+    ["The warehouse", [
+      ["0001-where-the-warehouse-runs", "Where does it run?", "Supabase for dev and demos, plain Postgres 17 in CI", "No Docker on my laptop, and Supabase supports pgaudit. Passing on both means nothing depends on Supabase quirks."],
+      ["0002-warehouse-vs-production", "Query production, or keep a copy?", "A separate warehouse, loaded one way from exported files", "One policy covers all the data, and a problem in the warehouse can't reach back into the sources."],
+      ["0003-layering-model", "How is the data layered?", "raw, staging and marts, plus audit for logs", "Each layer is named for who uses it. raw is append-only, so it keeps a history of every load."],
+      ["0012-service-accounts", "How do service accounts work?", "One account per job, passwords in .env, rotated on demand", "If the HR key leaks, all it can do is insert rows into one table."],
+      ["0014-marts-ownership", "Who owns the tables dbt builds?", "dbt's own account, with access re-applied after every build", "Access comes back in the same transaction, so a table never exists without its rules."],
+    ]],
+    ["What people can see", [
+      ["0004-enforcement-point", "Where are the rules enforced?", "In the database, with no app layer", "They hold however someone connects: SQL client, BI tool or leaked password."],
+      ["0013-pii-classification", "What counts as personal data?", "Four levels, from public to restricted", "Finance needs salaries but not national IDs. A yes/no flag can't say that."],
+      ["0005-column-protection", "How are sensitive columns protected?", "Hashed in marts, clear text only in marts_restricted by clearance", "The tables most people read don't contain the real values. Hashes still join and count."],
+      ["0006-row-filtering", "How are rows limited by region?", "Row-level security, with regions set per group", "Region comes from who you are, not from a setting you could change."],
+    ]],
+    ["Who gets access", [
+      ["0007-identity-model", "How are people set up?", "Groups, plus a stand-in for an identity provider export", "It keeps who is in a group apart from what the group can do."],
+      ["0008-policy-as-code-format", "How is the policy written?", "YAML, turned into SQL by a Python generator", "Each run sets exactly what the file says, so grants made by hand to policy roles are wiped."],
+      ["0009-who-approves-access", "Who approves access?", "Group membership in the dashboard, rule changes by pull request", "The database checks every request, and nobody has to remember to remove temporary access."],
+      ["0011-break-glass", "What happens in an emergency?", "Two approvers, one day at most, under your own login", "No one can open it alone, and the logs name who used it."],
+    ]],
+    ["Proving it", [
+      ["0010-logging", "What gets logged?", "Access changes in the audit schema, queries through pgaudit", "Access changes are rare and what an auditor asks about first. Reads are too many to keep next to them."],
+      ["0015-proving-access", "How is access proven?", "Hand-written cases, a generated sweep, a drift check and required CI", "The cases catch a wrong policy. The sweep catches a database that has moved away from it."],
+      ["0016-access-review-report", "How is access reviewed?", "One HTML page from the live database, compared with the policy", "It needs no server, and can go on an audit ticket."],
+    ]],
+  ], ([title, items]) => `<section class="group"><h3>${esc(title)}</h3><ul>${items.map(([file, q, what, why]) =>
+    `<li><a href="${adrUrl}${file}.md" aria-label="ADR-${file.slice(1, 4)}">${file.slice(1, 4)}</a>
+     <div><small>${esc(q)}</small><b>${esc(what)}</b></div><p>${esc(why)}</p></li>`).join("")}</ul></section>`);
+}
+</script>
+</body>
+</html>
