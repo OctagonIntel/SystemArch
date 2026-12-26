@@ -50,6 +50,10 @@ seed: apply-policy generate ingest
 test *args:
     {{py}} -m pytest {{args}}
 
+# Run one query as a person or service account: just ask grace_liu "select ..."
+ask login sql:
+    @{{py}} -m scripts.ask {{login}} "{{sql}}"
+
 # Access dashboard on http://127.0.0.1:5000: ask for access, approve, history (--demo to pick a person)
 dashboard *args:
     {{py}} -m dashboard.app {{args}}

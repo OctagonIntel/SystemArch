@@ -101,11 +101,11 @@ nav a { padding: 11px 0; }
   <div class="say">
     <small>SystemArch, status on 26 December 2026</small>
     <h1>The warehouse is built, and its access rules are tested.</h1>
-    <p>Four fake source systems load into one Postgres warehouse. A policy file says who can see what, and the database enforces it. Demo prep is what's left.</p>
+    <p>Four fake source systems load into one Postgres warehouse. A policy file says who can see what, and the database enforces it. What's left is to practise the demo and present it.</p>
     <nav aria-label="Sections"><a href="#progress">Progress</a><a href="#use">How to use it</a><a href="#next">Next</a><a href="#decisions">Decisions</a></nav>
     <div class="nums">
       <div><span class="n">16</span><small>decisions made, all merged</small></div>
-      <div><span class="n">132</span><small>tests passing in the last full run on Supabase, 26 December</small></div>
+      <div><span class="n">140</span><small>tests passing in the last full run on Supabase, 26 December</small></div>
       <div><span class="n">11</span><small>people, each with their own login</small></div>
       <div><span class="n">0</span><small>differences between the database and the policy</small></div>
     </div>
@@ -174,7 +174,8 @@ nav a { padding: 11px 0; }
     ["Break-glass", "ADR-011, 25 Dec"],
     ["Warehouse vs production", "ADR-002, 26 Dec"],
     ["Changes since the last review", "In the report, 26 Dec"],
-    ["Presentation prep", "Next", "next"],
+    ["Demo script and at-scale notes", "docs/demo.md, 26 Dec"],
+    ["Practise and present", "Next", "next"],
   ], ([what, when, css]) => `<li class="${css || ""}"><b>${esc(what)}</b><small>${esc(when)}</small></li>`);
 
   fill("uses", [
@@ -183,6 +184,7 @@ nav a { padding: 11px 0; }
     ["Add or remove a person", "Edit people.yaml in a pull request, then apply it. Leavers lose their login, and the role stays for the audit trail.", ["just apply-policy"]],
     ["Change what a group can do", "Edit access.yaml, look at the SQL it turns into, open a pull request, then apply it.", ["just plan", "just apply-policy"]],
     ["Load new data", "Each source loads with its own account. dbt builds the tables and re-applies access.", ["just ingest", "just transform"]],
+    ["Try a query as someone else", "Logs in as that person and shows what the database lets them see, or that it refused.", ['just ask grace_liu "select ..."']],
     ["Review access", "One page with who can read what and what changed since the last review. Sign it off in report/reviews.yaml.", ["just report"]],
     ["Check for changes made by hand", "Lists every difference from the policy. Applying the policy puts its access back.", ["just drift", "just apply-policy"]],
     ["Set it up from scratch", "Installs everything, builds the warehouse and tests it as each person. Fill in .env first.", ["just setup", "just seed", "just test"]],
@@ -190,8 +192,7 @@ nav a { padding: 11px 0; }
     cmds.map(c => `<code>${esc(c)}</code>`).join("<br>")}</div></li>`);
 
   fill("todo", [
-    ["Practise the demo", "Make a grant by hand, show the log, the tests and drift catching it, then put it back."],
-    ["Finish at-scale.md", "The notes on what I'd do differently in a real company."],
+    ["Practise the demo out loud", "Follow docs/demo.md from start to finish, dashboard included. It should take about ten minutes."],
     ["Do the first access review", "Nothing is recorded in report/reviews.yaml yet, so the report still lists everything in the log."],
     ["Wake Supabase before a demo", "The free project pauses after about a week without use."],
   ], ([what, why], i) => `<li><b class="${i ? "" : "first"}">${esc(what)}</b><small>${esc(why)}</small></li>`);
