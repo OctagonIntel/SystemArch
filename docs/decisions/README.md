@@ -5,7 +5,7 @@ Every real decision in this project gets an ADR here, using [the template](0000-
 | # | Decision | Where it landed |
 |---|---|---|
 | [001](0001-where-the-warehouse-runs.md) | Where the warehouse runs | Supabase for dev, postgres:17 in CI |
-| 002 | Warehouse vs production DB | not yet |
+| [002](0002-warehouse-vs-production.md) | Warehouse vs production DB | a separate warehouse, loaded one way from exports, with no connections out |
 | [003](0003-layering-model.md) | Layering model | raw / staging / marts |
 | [004](0004-enforcement-point.md) | Enforcement point | in the database, no app layer |
 | [005](0005-column-protection.md) | Column protection | PII hashed in marts, clear text in marts_restricted by clearance |
