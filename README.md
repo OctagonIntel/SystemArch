@@ -2,7 +2,7 @@
 
 A small Postgres warehouse where access control is the point. Four fake source systems load into one warehouse, and every person and service account gets only the access it needs. That access is enforced in the database itself (grants, column masking, row-level security) and generated from a single policy file. Tests, drift detection and an access review report then prove who can see what.
 
-**Quick access:** [Status](#status) · [Running it](#running-it) · [Using it](#using-it) · [Asking for access](#asking-for-access) · [Access review](#the-access-review) · [Decisions](docs/decisions/README.md)
+**Quick access:** [Status](#status) · [Running it](#running-it) · [Using it](#using-it) · [Asking for access](#asking-for-access) · [Access review](#the-access-review) · [Decisions](docs/decisions/README.md) · [Demo script](docs/demo.md)
 
 ## Status
 
@@ -10,7 +10,7 @@ A small Postgres warehouse where access control is the point. Four fake source s
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/status-dark.png">
-  <img alt="Status board: 16 decisions merged, 132 tests passing, 11 people, no differences from the policy. A chart shows the most sensitive data each group reads in clear text: analysts public only, support, sales and finance up to confidential, HR, payroll and break-glass up to restricted, the auditor no business data." src="docs/images/status-light.png">
+  <img alt="Status board: 16 decisions merged, 140 tests passing, 11 people, no differences from the policy. A chart shows the most sensitive data each group reads in clear text: analysts public only, support, sales and finance up to confidential, HR, payroll and break-glass up to restricted, the auditor no business data." src="docs/images/status-light.png">
 </picture>
 
 ## How it works
@@ -116,6 +116,7 @@ just drift                # what differs between the database and the policy
 just report               # access review page in report/out
 just dashboard --demo     # ask for and approve access on http://127.0.0.1:5000
 just status               # project status board in your browser
+just ask grace_liu "select salary_eur from marts_restricted.dim_employee limit 3"   # one query, as that person
 ```
 
 `just plan` shows the SQL the policy turns into without running it. Run `just` on its own to see every command.
@@ -161,7 +162,7 @@ Then `just plan` to see the SQL, open a PR, and once it's merged `just apply-pol
 
 `policy/access.yaml` is the single source of truth for access, and `policy/people.yaml` stands in for the identity provider. `generator/` turns them into SQL, and `ddl/governance.sql` holds the functions that re-apply access every time dbt rebuilds a table. `ddl/requests.sql` holds the access request rules, and `ddl/audit.sql` the access log. `ddl/` also holds the raw table definitions, `seed/` the fake data generators, `ingest/` the loader that runs each source as its own account, `dbt/` the staging and mart models, `drift/` the drift check, `report/` the access review and `dashboard/` the request site.
 
-The reasoning behind each choice is in [docs/decisions](docs/decisions/README.md).
+The reasoning behind each choice is in [docs/decisions](docs/decisions/README.md), and what I'd change in a real company is in [docs/at-scale.md](docs/at-scale.md).
 
 ## How changes get in
 
