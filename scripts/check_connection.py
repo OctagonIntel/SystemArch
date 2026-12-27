@@ -7,18 +7,23 @@ import os
 import sys
 
 import psycopg
-from dotenv import load_dotenv
+
+from common.db import TLS, admin_connect, login_name
+
+
+def refuses_unencrypted() -> bool:
+    """Tries to connect without encryption, with a made-up login so nothing real is sent."""
+    try:
+        psycopg.connect(host=os.environ["DB_HOST"], port=os.environ.get("DB_PORT", "5432"), dbname="postgres",
+                        user=login_name("no_such_login"), password="x", sslmode="disable", connect_timeout=10).close()
+    except psycopg.OperationalError as e:
+        return "ssl" in str(e).lower()
+    return False
 
 
 def main() -> int:
-    load_dotenv()
-    url = os.environ.get("ADMIN_DATABASE_URL")
-    if not url or "<" in url:
-        print("ADMIN_DATABASE_URL is not set. Copy .env.example to .env and fill it in.")
-        return 1
-
     try:
-        with psycopg.connect(url, connect_timeout=10) as conn:
+        with admin_connect() as conn:
             row = conn.execute(
                 """
                 select current_setting('server_version'),
@@ -38,6 +43,10 @@ def main() -> int:
     print(f"  CREATEROLE: {createrole}   SUPERUSER: {superuser}   pgaudit available: {pgaudit}")
     if not version.startswith("17"):
         print("  WARNING: CI runs Postgres 17 (ADR-001); this server differs.")
+    if TLS["sslmode"] != "disable":
+        print(f"  Encrypted: yes, server certificate checked ({TLS['sslmode']})")
+        if not refuses_unencrypted():
+            print("  WARNING: the server also accepts unencrypted connections. Turn on Enforce SSL in Supabase.")
     if not createrole:
         print("  WARNING: this role cannot create roles - apply-policy will fail.")
         return 1

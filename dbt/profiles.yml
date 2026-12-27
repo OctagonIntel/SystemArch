@@ -12,4 +12,5 @@ governed_dwh:
       password: "{{ env_var('SVC_TRANSFORM_PASSWORD') }}"
       schema: staging
       threads: 2
-      sslmode: "{{ env_var('DB_SSLMODE', 'prefer') }}"
+      sslmode: "{{ env_var('DB_SSLMODE', 'verify-full') }}"
+      sslrootcert: "{{ env_var('DB_SSLROOTCERT', 'certs/supabase-ca.crt') }}"

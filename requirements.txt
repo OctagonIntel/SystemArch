@@ -8,3 +8,6 @@ Faker==40.69.0
 pytest==9.2.0
 dbt-core==1.12.8
 dbt-postgres==1.11.0
+# dbt installs these two. Pinned because the versions it picked had known vulnerabilities.
+deepdiff==8.6.2
+sqlparse==0.6.1
