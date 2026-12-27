@@ -8,7 +8,7 @@ A small Postgres warehouse where access control is the point. Four fake source s
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/status-dark.png">
-  <img alt="Status board: 17 decisions merged, 148 tests passing, 11 people, no differences from the policy. A chart shows the most sensitive data each group reads in clear text: analysts public only, support, sales and finance up to confidential, HR, payroll and break-glass up to restricted, the auditor no business data." src="docs/images/status-light.png">
+  <img alt="Status board: 17 decisions merged, 149 tests passing, 11 people, no differences from the policy. A chart shows the most sensitive data each group reads in clear text: analysts public only, support, sales and finance up to confidential, HR, payroll and break-glass up to restricted, the auditor no business data." src="docs/images/status-light.png">
 </picture>
 
 **The project:** `just status` opens the full [status board](docs/status.html) in your browser. GitHub only shows its code, so open it from a clone.
@@ -80,7 +80,7 @@ People ask for a group in a small dashboard, an approver decides, and the access
 
 | You see your access, and what's temporary | An approver decides |
 |---|---|
-| ![My access: Lukas holds analyst permanently and support until 10 December, with the tables he can read](docs/images/dashboard-access.png) | ![Approvals: Daniel sees Sofia's request for sales_us, with her reason, and can approve or reject](docs/images/dashboard-approvals.png) |
+| ![My access: Lukas has company reporting permanently and customer support until 10 January, and a request waiting](docs/images/dashboard-access.png) | ![Approvals: Daniel sees Sofia's request for Sales US, with her reason, and can approve or reject](docs/images/dashboard-approvals.png) |
 
 ## The access review
 

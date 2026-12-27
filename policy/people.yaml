@@ -7,57 +7,68 @@ exported_at: 2026-11-12
 people:
   - id: amara.okafor
     name: Amara Okafor
+    title: Lead Data Analyst
     department: Data
     groups: [analyst]
 
   - id: lukas.brandt
     name: Lukas Brandt
+    title: Data Analyst
     department: Data
     groups: [analyst]
 
   - id: priya.nair
     name: Priya Nair
+    title: Head of HR
     department: HR
     groups: [hr]
 
   # Runs payroll, so also needs national IDs
   - id: tom.whitfield
     name: Tom Whitfield
+    title: Financial Controller
     department: Finance
     groups: [finance, payroll]
 
   - id: grace.liu
     name: Grace Liu
+    title: Financial Analyst
     department: Finance
     groups: [finance]
 
   - id: sofia.marchetti
     name: Sofia Marchetti
+    title: EU Account Executive
     department: Sales
     groups: [sales_eu]
 
   - id: jake.donnelly
     name: Jake Donnelly
+    title: US Account Executive
     department: Sales
     groups: [sales_us]
 
   - id: mia.tanaka
     name: Mia Tanaka
+    title: APAC Account Executive
     department: Sales
     groups: [sales_apac]
 
   # Global sales lead, sees EU and US
   - id: daniel.reyes
     name: Daniel Reyes
+    title: Global Sales Lead
     department: Sales
     groups: [sales_eu, sales_us]
 
   - id: hannah.berg
     name: Hannah Berg
+    title: Support Lead
     department: Support
     groups: [support]
 
   - id: noah.clarke
     name: Noah Clarke
+    title: Internal Auditor
     department: Internal Audit
     groups: [auditor]

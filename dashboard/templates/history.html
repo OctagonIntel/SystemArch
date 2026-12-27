@@ -2,20 +2,19 @@
 {% block title %}History{% endblock %}
 {% block body %}
 <h1>Request history</h1>
-<p class="lede">Every access request, who decided it and how it ended. Rows are never deleted.</p>
+<p class="soft">Every request, who decided it and how it ended.</p>
 {% if rows %}
 <div class="scroll"><table>
-  <thead><tr><th>#</th><th>Person</th><th>Group</th><th>Status</th><th>Reason</th><th>Decided</th><th>Ended</th></tr></thead>
+  <thead><tr><th>Person</th><th>Access</th><th>Status</th><th>Reason</th><th>Decided by</th><th>Ended</th></tr></thead>
   <tbody>
   {% for r in rows %}
   <tr>
-    <td class="muted">{{ r.id }}</td>
-    <td>{{ r.name }}</td>
-    <td><code>{{ r.group_name }}</code> <span class="muted">{{ r.days }}d</span></td>
-    <td><span class="pill {{ r.status }}">{{ r.status }}</span></td>
-    <td>{{ r.reason }}{% if r.note %}<br><span class="muted">Note: {{ r.note }}</span>{% endif %}</td>
-    <td class="muted">{% if r.decided_by %}{{ r.decided_by }}<br>{{ r.decided_at.strftime("%d %b %Y %H:%M") }}{% endif %}</td>
-    <td class="muted">{% if r.ended_at %}{{ r.ended_by }}<br>{{ r.ended_at.strftime("%d %b %Y") }}{% elif r.expires_at %}runs until {{ r.expires_at.strftime("%d %b %Y") }}{% endif %}</td>
+    <td><b>{{ r.name }}</b><small>{{ PEOPLE[r.login].title if r.login in PEOPLE }}</small></td>
+    <td>{{ r.group_name|label }}<small>{{ r.days|days }}, #{{ r.id }}</small></td>
+    <td><span class="pill {{ r.status }}">{{ STATUS[r.status] }}</span></td>
+    <td>{{ r.reason }}{% if r.note %}<br><span class="soft">Note: {{ r.note }}</span>{% endif %}</td>
+    <td>{% if r.decided_by %}{{ (r.approved_by|join(", ") if r.status != "rejected") or r.decided_by }}<small>{{ r.decided_at|day }}, {{ r.decided_at.strftime("%H:%M") }}</small>{% endif %}</td>
+    <td>{% if r.ended_at %}{{ r.ended_at|day }}<small>{{ "on its end date" if r.ended_by == "expiry" else "by " ~ r.ended_by }}</small>{% elif r.expires_at %}Runs until {{ r.expires_at|day }}{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>
