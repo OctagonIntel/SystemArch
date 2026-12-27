@@ -148,4 +148,8 @@ Nobody can push to `main` directly, me included.
 
 ## Credits
 
-AI tool used: [Claude Code](https://claude.com/claude-code).
+Built with [Claude Code](https://claude.com/claude-code), which wrote much of the code, tests and documentation. I made the decisions, reviewed the changes and approved every deploy.
+
+## Licence
+
+[MIT](LICENSE). Use it as you like, and keep the copyright notice.
