@@ -29,7 +29,9 @@ Time limits mean temporary access doesn't depend on someone remembering to remov
 
 ## Trade-offs
 
-Expiry runs whenever anyone uses a request function, on `just apply-policy` and on `just expire`, not on a timer. A grant can outlive its date until one of those runs. On Supabase, `pg_cron` could run `governance.expire_access()` every hour.
+On Supabase, `pg_cron` ends expired grants every hour, so one can run up to an hour late. It also happens whenever anyone uses a request function, on `just apply-policy` and on `just expire`. CI's plain Postgres has no `pg_cron`, so those are the only ways there. The policy run sets the timer up, and drift reports it if it's missing, changed or switched off.
+
+I first left the timer out, and a review on 27 December 2026 showed why that was wrong: if nobody opened the dashboard, access stayed past its date.
 
 The dashboard signs people in with their warehouse password and keeps it in memory for the session. That's fine for a local demo, not for a shared server, where it would sit behind single sign-on.
 

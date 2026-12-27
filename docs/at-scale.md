@@ -19,7 +19,6 @@ This runs on a free Supabase project with fake data and eleven people. The acces
 |---|---|---|
 | **Deploys** | I merge and I approve | someone else approves, and the admin login lives in a secrets manager instead of GitHub ([017](decisions/0017-deploying-the-policy.md)) |
 | **Loads, builds, drift check** | run by hand | on a schedule |
-| **Ending access** | when someone opens the dashboard or applies the policy, so it can run late | every hour with `pg_cron` ([009](decisions/0009-who-approves-access.md)) |
 | **Break-glass** | counted in days | counted in hours ([011](decisions/0011-break-glass.md)) |
 
 ## Later, as the data grows

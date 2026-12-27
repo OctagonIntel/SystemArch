@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass
 from common.db import admin_connect, as_role
 from generator.expected import role_access, with_requests
 from generator.policy import Policy, load_policy
-from generator.render import _rules
+from generator.render import _rules, timer
 
 RELKINDS = ("r", "p", "v", "m")
 WRITE_ATTRS = ("rolsuper", "rolcreaterole", "rolcreatedb", "rolbypassrls", "rolreplication")
@@ -285,13 +285,32 @@ def check_logging(conn, policy: Policy) -> list[Finding]:
     return found
 
 
+def check_timer(conn, policy: Policy) -> list[Finding]:
+    """ADR-009. The hourly job that ends temporary access is there, unchanged and on."""
+    if conn.execute("select current_setting('cron.database_name', true) is distinct from current_database()").fetchone()[0]:
+        return []  # pg_cron isn't loaded here (CI)
+    want = timer(policy)
+    job = None
+    if conn.execute("select to_regclass('cron.job')").fetchone()[0]:
+        job = conn.execute("select schedule, command, active from cron.job where jobname = %s", (want["name"],)).fetchone()
+    if job is None:
+        problem = "missing"
+    elif job[:2] != (want["schedule"], want["command"]):
+        problem = f"runs {job[1]!r} at {job[0]!r}, should be {want['command']!r} at {want['schedule']!r}"
+    elif not job[2]:
+        problem = "is switched off"
+    else:
+        return []
+    return [Finding("timer", want["name"], problem)]
+
+
 def find_drift(conn, policy: Policy) -> list[Finding]:
     admin = conn.execute("select current_user").fetchone()[0]
     listed = policy
     policy = with_requests(policy, conn)
     return (check_roles(conn, policy, admin) + check_schemas(conn, policy) + check_relations(conn, policy)
             + check_functions(conn, policy) + check_default_privileges(conn, policy) + check_rules(conn, listed)
-            + check_logging(conn, policy))
+            + check_logging(conn, policy) + check_timer(conn, policy))
 
 
 def main() -> int:

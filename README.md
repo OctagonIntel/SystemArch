@@ -8,7 +8,7 @@ A small Postgres warehouse where access control is the point. Four fake source s
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/status-dark.png">
-  <img alt="Status board: 17 decisions merged, 147 tests passing, 11 people, no differences from the policy. A chart shows the most sensitive data each group reads in clear text: analysts public only, support, sales and finance up to confidential, HR, payroll and break-glass up to restricted, the auditor no business data." src="docs/images/status-light.png">
+  <img alt="Status board: 17 decisions merged, 148 tests passing, 11 people, no differences from the policy. A chart shows the most sensitive data each group reads in clear text: analysts public only, support, sales and finance up to confidential, HR, payroll and break-glass up to restricted, the auditor no business data." src="docs/images/status-light.png">
 </picture>
 
 **The project:** `just status` opens the full [status board](docs/status.html) in your browser. GitHub only shows its code, so open it from a clone.
