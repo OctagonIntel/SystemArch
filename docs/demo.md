@@ -110,6 +110,7 @@ Go back to the status board for the known gaps, then use [at-scale.md](at-scale.
 
 ## Questions to expect
 
+- **How does a change get to the warehouse?** A pull request, tests on a clean Postgres, a merge, then a deploy that waits for approval and ends with a drift check. [ADR-017](decisions/0017-deploying-the-policy.md)
 - **Why not do this in the app or the BI tool?** Anyone with a SQL client goes straight past it. [ADR-004](decisions/0004-enforcement-point.md)
 - **Can the analyst work out who a hash is?** Not by hashing guesses: nobody can read the salt or call the hash function. [ADR-005](decisions/0005-column-protection.md)
 - **What if the admin does it?** The change is logged as made by hand and drift finds it. The admin could switch the log off, and drift reports that too. [ADR-010](decisions/0010-logging.md)

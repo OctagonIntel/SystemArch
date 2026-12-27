@@ -4,32 +4,39 @@ This runs on a free Supabase project with fake data and eleven people. The acces
 
 ## First, before any real data
 
-**People come from the identity provider.** `people.yaml` stands in for an export from Okta or Entra ID. I'd sync people and groups from there, so a leaver loses access when HR marks them as gone, not when someone merges a pull request (ADR-007). The dashboard would sit behind the same single sign-on, since it takes warehouse passwords today (ADR-009).
-
-**No passwords in a file.** Every password is in a `.env` on my laptop. They'd go into a secrets manager with automatic rotation, or better, be replaced by short-lived credentials like IAM database auth (ADR-012). The Supabase admin accounts would be separate per person, with MFA (ADR-011).
-
-**Exports go to a locked bucket.** The files sit unencrypted on disk between export and load. I'd use an encrypted bucket that only the source can write to and only its ingest account can read (ADR-002).
-
-**Someone gets a message.** When break-glass is granted, or access is changed by hand, it should go to the incident channel straight away. Today you have to look (ADR-011).
+| | Today | At scale |
+|---|---|---|
+| **People** | listed in `people.yaml` | synced from Okta or Entra ID, so a leaver loses access when HR marks them as gone ([007](decisions/0007-identity-model.md)) |
+| **Dashboard sign-in** | warehouse passwords | the same single sign-on as everything else ([009](decisions/0009-who-approves-access.md)) |
+| **Passwords** | in a `.env` on my laptop | short-lived credentials, or a secrets manager that rotates them ([012](decisions/0012-service-accounts.md)) |
+| **Admin accounts** | one Supabase admin | one per person, with MFA ([011](decisions/0011-break-glass.md)) |
+| **Export files** | unencrypted on disk until loaded | an encrypted bucket per source, readable only by its ingest account ([002](decisions/0002-warehouse-vs-production.md)) |
+| **Alerts** | you have to look | a message when break-glass is used or access is changed by hand ([011](decisions/0011-break-glass.md)) |
 
 ## Then, so it runs without me
 
-**CI applies the policy.** I run `just apply-policy` from my laptop with the admin login. I'd have a pipeline do it after a merge, so nobody needs that login day to day.
-
-**Things run on a schedule.** Loads and dbt builds, the drift check, and ending expired access. That last one only happens when somebody uses the dashboard or applies the policy, so a grant can run past its date. `pg_cron` could do it every hour (ADR-009).
-
-**Break-glass in hours.** It's counted in days because requests are. Most incidents need an hour or two (ADR-011).
+| | Today | At scale |
+|---|---|---|
+| **Deploys** | I merge and I approve | someone else approves, and the admin login lives in a secrets manager instead of GitHub ([017](decisions/0017-deploying-the-policy.md)) |
+| **Loads, builds, drift check** | run by hand | on a schedule |
+| **Ending access** | when someone opens the dashboard or applies the policy, so it can run late | every hour with `pg_cron` ([009](decisions/0009-who-approves-access.md)) |
+| **Break-glass** | counted in days | counted in hours ([011](decisions/0011-break-glass.md)) |
 
 ## Later, as the data grows
 
-**Ingestion with dlt.** I wrote plain Python ingest scripts because dlt wants to create and alter its own tables, which means the ingest accounts would need CREATE rights and would end up owning tables. That clashes with keeping them insert-only. At scale I'd still use dlt (or similar) for schema evolution and incremental loads, but have it load into a landing schema per source that the source account owns, and treat that schema as untrusted until the transform layer copies it into raw.
+| | Today | At scale |
+|---|---|---|
+| **Old raw data** | every load is kept | split by load date, with old parts dropped after a set time ([003](decisions/0003-layering-model.md)) |
+| **Query logs** | in Supabase's Logs Explorer | copied into the warehouse, so the auditor can compare them with the access review ([010](decisions/0010-logging.md)) |
+| **Access log** | about 400 rows per policy run | only changes made by hand, plus one summary per run ([010](decisions/0010-logging.md)) |
+| **Loading** | plain Python scripts | dlt, see below |
 
-**Raw retention.** Raw is append-only and keeps every load. I'd partition it by load date and drop old partitions after a retention period (ADR-003).
-
-**Query logs in the warehouse.** pgaudit writes to the server log, which on Supabase means the Logs Explorer and its retention (ADR-010). I'd ship those lines into the `audit` schema, or a separate log store, on a schedule, parsed into who, when, which tables. Then the auditor could join reads with the access review.
-
-**A smaller access log.** A policy run writes about 400 rows, because it revokes and grants everything again. I'd keep only the direct changes plus one summary per run (ADR-010).
+**Why not dlt already?** It wants to create and change its own tables, so the ingest accounts would own tables instead of only inserting into them. At scale I'd let it load into a separate schema per source, and not trust that schema until dbt copies it into raw.
 
 ## What I'd keep
 
-Access enforced in the database, one policy file reviewed in pull requests, and checks that read the result back from the database instead of trusting the policy. None of those depend on the size.
+- Access enforced in the database.
+- One policy file, reviewed in pull requests.
+- Checks that read the result back from the database instead of trusting the policy.
+
+None of those depend on the size.
