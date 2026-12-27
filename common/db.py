@@ -13,6 +13,14 @@ ENV_FILE = REPO / ".env"
 load_dotenv(ENV_FILE)
 
 
+# Every connection is encrypted and checks that the server really is Supabase, using Supabase's
+# public root certificate. CI's throwaway Postgres has no certificate and sets DB_SSLMODE=disable.
+TLS = {
+    "sslmode": os.environ.get("DB_SSLMODE", "verify-full"),
+    "sslrootcert": os.environ.get("DB_SSLROOTCERT", str(REPO / "certs" / "supabase-ca.crt")),
+}
+
+
 def password_var(role: str) -> str:
     return f"{role.upper()}_PASSWORD"
 
@@ -27,7 +35,7 @@ def admin_connect(**kwargs) -> psycopg.Connection:
     url = os.environ.get("ADMIN_DATABASE_URL")
     if not url or "<" in url:
         raise SystemExit("ADMIN_DATABASE_URL isn't set. Copy .env.example to .env and fill it in.")
-    return psycopg.connect(url, connect_timeout=10, **kwargs)
+    return psycopg.connect(url, connect_timeout=10, **TLS, **kwargs)
 
 
 def connect_as(role: str, password: str | None = None, **kwargs) -> psycopg.Connection:
@@ -42,6 +50,7 @@ def connect_as(role: str, password: str | None = None, **kwargs) -> psycopg.Conn
         user=login_name(role),
         password=password,
         connect_timeout=10,
+        **TLS,
         **kwargs,
     )
     actual = conn.execute("select current_user").fetchone()[0]

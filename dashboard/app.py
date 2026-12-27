@@ -20,7 +20,9 @@ from generator.policy import load_policy
 
 app = Flask(__name__)
 app.secret_key = secrets.token_bytes(32)  # new each start, so sign-ins don't outlive the process
-app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict")
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict",
+                  # Stops a website from reaching this by pointing its own domain at 127.0.0.1
+                  TRUSTED_HOSTS=["127.0.0.1", "localhost"])
 
 POLICY = load_policy()
 PEOPLE = {p.login: p for p in POLICY.people}
@@ -63,6 +65,16 @@ def run(sql_text, *params, ok):
         flash(e.diag.message_primary or str(e), "error")
 
 
+@app.after_request
+def security_headers(response):
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "same-origin"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.context_processor
 def common():
     login = _passwords.get(session.get("sid"), (None,))[0]
@@ -92,6 +104,7 @@ def sign_in():
 
 
 @app.post("/sign-out")
+@signed_in
 def sign_out():
     _passwords.pop(session.get("sid"), None)
     session.clear()
@@ -127,7 +140,7 @@ def home():
 @signed_in
 def ask():
     run("select governance.request_access(%s, %s, %s)", request.form["group"], request.form["reason"],
-        int(request.form.get("days") or 0), ok=f"Asked for {request.form['group']}. An approver will decide.")
+        request.form.get("days", 0, type=int), ok=f"Asked for {request.form['group']}. An approver will decide.")
     return redirect(url_for("home"))
 
 
@@ -142,7 +155,8 @@ def cancel(rid):
 @signed_in
 def end(rid):
     run("select governance.revoke_access(%s, %s)", rid, request.form.get("note"), ok="Access ended")
-    return redirect(request.referrer or url_for("home"))
+    from_approvals = (request.referrer or "").endswith(url_for("approvals"))
+    return redirect(url_for("approvals" if from_approvals else "home"))
 
 
 @app.route("/approvals")

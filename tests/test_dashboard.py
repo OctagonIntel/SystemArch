@@ -75,3 +75,9 @@ def test_break_glass_waits_for_a_second_approver():
     rid = re.search(rb'action="/decide/(\d+)"', page.data)[1].decode()
     page = amara.post(f"/decide/{rid}", data={"csrf": a_csrf, "decision": "approve"}, follow_redirects=True)
     assert b"needs one more approver" in page.data and b"approved so far by Amara Okafor" in page.data
+
+
+def test_other_websites_cant_reach_it():
+    assert app.test_client().get("/sign-in", headers={"Host": "attacker.example"}).status_code == 400
+    page = app.test_client().get("/sign-in")
+    assert page.status_code == 200 and "frame-ancestors 'none'" in page.headers["Content-Security-Policy"]

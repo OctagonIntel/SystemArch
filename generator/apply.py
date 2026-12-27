@@ -1,5 +1,6 @@
 """Applies policy/*.yaml to the warehouse. `--plan` prints the SQL instead,
 `--expire` only ends access requests that are past their date (ADR-009).
+`--no-passwords` leaves every password alone, for deploys from GitHub (ADR-017).
 
 One transaction: roles and people (admin), the DDL (owner), event triggers and pgaudit
 settings (admin), then as the owner grants, governance rules and group memberships, then
@@ -9,6 +10,7 @@ audit.policy_runs, so the access log can tell its changes from ones made by hand
 import argparse
 import getpass
 import hashlib
+import os
 import subprocess
 import sys
 
@@ -56,6 +58,13 @@ def _git_commit() -> str | None:
     return commit + ("+dirty" if dirty else "")
 
 
+def _run_by() -> str:
+    """The OS user, or on GitHub the account whose merge started the deploy."""
+    if os.environ.get("GITHUB_ACTIONS"):
+        return f"{os.environ['GITHUB_ACTOR']} (GitHub)"
+    return getpass.getuser()
+
+
 def record_run(conn, policy: Policy) -> int | None:
     """Adds this run to audit.policy_runs, in the same transaction as the changes, so the event
     triggers log them as 'policy run'. None if audit.sql hasn't created the table yet."""
@@ -65,13 +74,14 @@ def record_run(conn, policy: Policy) -> int | None:
     with as_role(conn, policy.owner):
         return conn.execute(
             "insert into audit.policy_runs (run_by, git_commit, policy_hash) values (%s, %s, %s) returning id",
-            (getpass.getuser(), _git_commit(), digest)).fetchone()[0]
+            (_run_by(), _git_commit(), digest)).fetchone()[0]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--plan", action="store_true", help="print the SQL instead of running it")
     parser.add_argument("--expire", action="store_true", help="only end access requests past their date")
+    parser.add_argument("--no-passwords", action="store_true", help="don't set a password for logins without one in .env")
     args = parser.parse_args()
 
     try:
@@ -104,6 +114,8 @@ def main() -> int:
 
     with admin_connect() as conn:  # commits on success, rolls back on any error
         run = record_run(conn, policy)
+        existing = {r[0] for r in conn.execute(
+            "select rolname from pg_roles where rolname = any(%s)", (policy.login_roles,)).fetchall()}
         conn.execute(roles)
         with as_role(conn, policy.owner):
             for f in ddl_files():
@@ -127,6 +139,12 @@ def main() -> int:
           f"{len(policy.schemas)} schemas, owner {policy.owner}")
     print(f"Re-applied access on {len(tables)} dbt-built tables" if tables else
           "No dbt-built tables yet, dbt applies access as it builds them")
+
+    if args.no_passwords:
+        new = [login for login in policy.login_roles if login not in existing]
+        if new:
+            print(f"New logins, without a password until you run `just rotate-creds {' '.join(new)}`")
+        return 0
 
     # New login roles need a password before anything can connect as them (ADR-012).
     from scripts.rotate_creds import rotate

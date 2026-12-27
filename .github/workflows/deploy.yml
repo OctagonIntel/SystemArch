@@ -1,0 +1,76 @@
+# Applies the policy to Supabase after a merge (ADR-017). Starts once CI has passed on main, then
+# waits for approval. The admin login is a secret of the `warehouse` environment, which this job
+# can't read until it's approved. No third-party actions and no cache in here, on purpose.
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  policy:
+    name: Apply the policy
+    # A pull request from a fork can also come from a branch called main, so check it was a push here.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: warehouse
+    concurrency:
+      group: deploy-warehouse
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      # Approving an old run would put an old policy back.
+      - name: Check this is still the newest commit on main
+        run: |
+          newest=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)
+          if [ "$newest" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::main has moved on to $newest. Approve the deploy for that commit instead."
+            exit 1
+          fi
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      # Only what a deploy needs, checked against known hashes, because it runs next to the admin login.
+      - name: Install
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --quiet --require-hashes --only-binary :all: -r requirements-deploy.txt
+
+      # GitHub hides the whole secret, but a connection error would show parts of it. Logs are public.
+      - name: Hide connection details in the log
+        env:
+          ADMIN_DATABASE_URL: ${{ secrets.ADMIN_DATABASE_URL }}
+        run: |
+          .venv/bin/python - <<'PY'
+          import os
+          from urllib.parse import unquote, urlsplit
+          url = urlsplit(os.environ["ADMIN_DATABASE_URL"])
+          for part in {url.hostname, url.username, url.password, unquote(url.password or "")} - {None, ""}:
+              print(f"::add-mask::{part}")
+          PY
+
+      - name: Apply the policy
+        env:
+          ADMIN_DATABASE_URL: ${{ secrets.ADMIN_DATABASE_URL }}
+        run: .venv/bin/python -m generator.apply --no-passwords
+
+      - name: Drift check
+        env:
+          ADMIN_DATABASE_URL: ${{ secrets.ADMIN_DATABASE_URL }}
+        run: .venv/bin/python -m drift.check

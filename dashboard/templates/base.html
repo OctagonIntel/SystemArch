@@ -80,7 +80,7 @@ button.danger { background: none; color: var(--critical); border-color: currentC
     {% if is_auditor %}<a href="{{ url_for('history') }}" class="{{ 'on' if request.endpoint == 'history' }}">History</a>{% endif %}
   </nav>
   <span class="who">{{ me.name }} · <code>{{ me.login }}</code>
-    <form class="inline" method="post" action="{{ url_for('sign_out') }}"><button class="quiet">Sign out</button></form>
+    <form class="inline" method="post" action="{{ url_for('sign_out') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="quiet">Sign out</button></form>
   </span>
 </div></header>
 {% endif %}

@@ -99,13 +99,13 @@ nav a { padding: 11px 0; }
 
 <header class="top">
   <div class="say">
-    <small>SystemArch, status on 26 December 2026</small>
+    <small>SystemArch, status on 27 December 2026</small>
     <h1>The warehouse is built, and its access rules are tested.</h1>
     <p>Four fake source systems load into one Postgres warehouse. A policy file says who can see what, and the database enforces it. What's left is to practise the demo and present it.</p>
     <nav aria-label="Sections"><a href="#progress">Progress</a><a href="#use">How to use it</a><a href="#next">Next</a><a href="#decisions">Decisions</a></nav>
     <div class="nums">
-      <div><span class="n">16</span><small>decisions made, all merged</small></div>
-      <div><span class="n">140</span><small>tests passing in the last full run on Supabase, 26 December</small></div>
+      <div><span class="n">17</span><small>decisions made, all merged</small></div>
+      <div><span class="n">145</span><small>tests passing in the last full run on Supabase, 27 December</small></div>
       <div><span class="n">11</span><small>people, each with their own login</small></div>
       <div><span class="n">0</span><small>differences between the database and the policy</small></div>
     </div>
@@ -175,14 +175,15 @@ nav a { padding: 11px 0; }
     ["Warehouse vs production", "ADR-002, 26 Dec"],
     ["Changes since the last review", "In the report, 26 Dec"],
     ["Demo script and at-scale notes", "docs/demo.md, 26 Dec"],
+    ["Deploys from GitHub", "ADR-017, 26 Dec"],
     ["Practise and present", "Next", "next"],
   ], ([what, when, css]) => `<li class="${css || ""}"><b>${esc(what)}</b><small>${esc(when)}</small></li>`);
 
   fill("uses", [
     ["Ask for access, or approve it", "Ask for a group with a reason and a number of days. That group's approver decides, and the access ends on its own.", ["just dashboard --demo"]],
     ["Handle an emergency", "Ask for break_glass. Two approvers have to say yes, it lasts a day at most, and queries are logged under your name.", ["just dashboard --demo"]],
-    ["Add or remove a person", "Edit people.yaml in a pull request, then apply it. Leavers lose their login, and the role stays for the audit trail.", ["just apply-policy"]],
-    ["Change what a group can do", "Edit access.yaml, look at the SQL it turns into, open a pull request, then apply it.", ["just plan", "just apply-policy"]],
+    ["Add or remove a person", "Edit people.yaml in a pull request, merge it and approve the deploy. Someone new then needs a password. Leavers lose their login, and the role stays for the audit trail.", ["just plan", "just rotate-creds <login>"]],
+    ["Change what a group can do", "Edit access.yaml, look at the SQL it turns into, open a pull request, merge it and approve the deploy.", ["just plan"]],
     ["Load new data", "Each source loads with its own account. dbt builds the tables and re-applies access.", ["just ingest", "just transform"]],
     ["Try a query as someone else", "Logs in as that person and shows what the database lets them see, or that it refused.", ['just ask grace_liu "select ..."']],
     ["Review access", "One page with who can read what and what changed since the last review. Sign it off in report/reviews.yaml.", ["just report"]],
@@ -225,6 +226,7 @@ nav a { padding: 11px 0; }
       ["0008-policy-as-code-format", "How is the policy written?", "YAML, turned into SQL by a Python generator", "Each run sets exactly what the file says, so grants made by hand to policy roles are wiped."],
       ["0009-who-approves-access", "Who approves access?", "Group membership in the dashboard, rule changes by pull request", "The database checks every request, and nobody has to remember to remove temporary access."],
       ["0011-break-glass", "What happens in an emergency?", "Two approvers, one day at most, under your own login", "No one can open it alone, and the logs name who used it."],
+      ["0017-deploying-the-policy", "How does a change reach the warehouse?", "GitHub applies it after a merge, once I approve", "What's running is what was reviewed. It never touches passwords."],
     ]],
     ["Proving it", [
       ["0010-logging", "What gets logged?", "Access changes in the audit schema, queries through pgaudit", "Access changes are rare and what an auditor asks about first. Reads are too many to keep next to them."],
