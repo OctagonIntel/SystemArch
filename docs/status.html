@@ -105,7 +105,7 @@ nav a { padding: 11px 0; }
     <nav aria-label="Sections"><a href="#progress">Progress</a><a href="#use">How to use it</a><a href="#next">Next</a><a href="#decisions">Decisions</a></nav>
     <div class="nums">
       <div><span class="n">17</span><small>decisions made, all merged</small></div>
-      <div><span class="n">145</span><small>tests passing in the last full run on Supabase, 27 December</small></div>
+      <div><span class="n">147</span><small>tests passing in the last full run on Supabase, 27 December</small></div>
       <div><span class="n">11</span><small>people, each with their own login</small></div>
       <div><span class="n">0</span><small>differences between the database and the policy</small></div>
     </div>
@@ -186,6 +186,7 @@ nav a { padding: 11px 0; }
     ["Change what a group can do", "Edit access.yaml, look at the SQL it turns into, open a pull request, merge it and approve the deploy.", ["just plan"]],
     ["Load new data", "Each source loads with its own account. dbt builds the tables and re-applies access.", ["just ingest", "just transform"]],
     ["Try a query as someone else", "Logs in as that person and shows what the database lets them see, or that it refused.", ['just ask grace_liu "select ..."']],
+    ["Check the database", "One live table: the last policy run, changes made by hand, open requests, protection, loads and size. It's in Supabase's SQL editor too.", ["just db-status"]],
     ["Review access", "One page with who can read what and what changed since the last review. Sign it off in report/reviews.yaml.", ["just report"]],
     ["Check for changes made by hand", "Lists every difference from the policy. Applying the policy puts its access back.", ["just drift", "just apply-policy"]],
     ["Set it up from scratch", "Installs everything, builds the warehouse and tests it as each person. Fill in .env first.", ["just setup", "just seed", "just test"]],

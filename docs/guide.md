@@ -15,6 +15,7 @@ Nobody runs a `GRANT` by hand. If they do, it's in the access log, and the drift
 | Change what a group can do | [Groups](#groups) |
 | Add a column with personal data | [New columns](#new-columns) |
 | Check who can read what | [Access review](#access-review) |
+| See the state of the database | [Database status](#database-status) |
 | Find out who changed access | [Logs](#logs) |
 | Get a change into the warehouse | [Deploys](#deploys) |
 
@@ -87,6 +88,23 @@ Give every column of a `marts_restricted` table a level under `classification:`.
 |---|---|
 | `just report --since 2026-12-01` | starts the changes from another date |
 | `just report --policy-only` | shows what a policy change would give, without a database |
+
+## Database status
+
+One table with the live state of the warehouse. Open it either way:
+
+- **In Supabase:** SQL Editor, then the saved query "Database status". On a new project, run `select * from audit.db_status;` and save it.
+- **On your machine:** `just db-status`.
+
+| Status | Meaning |
+|---|---|
+| `OK` | as it should be |
+| `LOOK` | someone should check it |
+| `INFO` | just a fact, nothing to judge |
+
+`LOOK` on "Changed by hand" isn't always bad. The logging test makes two changes by hand every time it runs, and the [logs](#logs) show who did what.
+
+It shows counts and dates, never business data. Only the auditor and the Supabase admin can read it.
 
 ## Logs
 
