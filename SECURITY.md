@@ -20,7 +20,14 @@ If you spot a real problem anyway, like a secret that slipped into history or a 
 | Nobody gets an alert | a change by hand is logged, but someone has to look | a message to a channel |
 | `just dashboard --demo` needs no password | whoever opens it on that computer can be anyone | stop it after the demo |
 
-`just up` warns if Supabase also accepts unencrypted connections from other programs. "Enforce SSL" in its database settings turns that off.
+## Supabase settings
+
+| Setting | Value | Why |
+|---|---|---|
+| Enforce SSL | on | nobody can connect unencrypted, and `just up` warns if it's ever off |
+| Data API | off | it's a public web address for the database, and nothing here uses it |
+
+`just db-status` shows if Supabase's web API could ever reach the warehouse again.
 
 ## The OWASP Top 10
 

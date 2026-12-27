@@ -8,10 +8,12 @@ A small Postgres warehouse where access control is the point. Four fake source s
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/status-dark.png">
-  <img alt="Status board: 17 decisions merged, 145 tests passing, 11 people, no differences from the policy. A chart shows the most sensitive data each group reads in clear text: analysts public only, support, sales and finance up to confidential, HR, payroll and break-glass up to restricted, the auditor no business data." src="docs/images/status-light.png">
+  <img alt="Status board: 17 decisions merged, 147 tests passing, 11 people, no differences from the policy. A chart shows the most sensitive data each group reads in clear text: analysts public only, support, sales and finance up to confidential, HR, payroll and break-glass up to restricted, the auditor no business data." src="docs/images/status-light.png">
 </picture>
 
-`just status` opens the full [status board](docs/status.html) in your browser. GitHub only shows its code, so open it from a clone.
+**The project:** `just status` opens the full [status board](docs/status.html) in your browser. GitHub only shows its code, so open it from a clone.
+
+**The database:** `just db-status` prints the live state: the last policy run, access changed by hand, open requests, protection, loads and size. The same table is in Supabase ([how to read it](docs/guide.md#database-status)).
 
 ## How it works
 
@@ -100,6 +102,7 @@ just up                   # check the connection
 just seed                 # apply policy, generate data, ingest, build marts
 just test                 # access tests as each person, SoD, drift
 just drift                # what differs between the database and the policy
+just db-status            # the state of the database in one table
 just report               # access review page in report/out
 just dashboard --demo     # ask for and approve access on http://127.0.0.1:5000
 just status               # project status board in your browser
