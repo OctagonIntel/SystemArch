@@ -54,6 +54,7 @@ class Role:
     table_grants: list[TableGrant] = field(default_factory=list)
     function_grants: dict[str, tuple[str, ...]] = field(default_factory=dict)
     request: RequestRule | None = None
+    label: str = ""  # what the dashboard calls the group
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,7 @@ class Person:
     name: str
     department: str
     groups: tuple[str, ...]  # from people.yaml plus `everyone`. Requested groups come on top (ADR-009)
+    title: str = ""  # job title, shown in the dashboard
 
 
 @dataclass
@@ -180,7 +182,8 @@ def _people(path: Path, roles: dict[str, Role], everyone: tuple[str, ...] = ()) 
             # Separation of duties: people only ever get human group roles.
             if roles[g].type != "human" or roles[g].login:
                 raise PolicyError(f"{pid}: {g} is not a human group role, people can't hold it")
-        people.append(Person(pid, login, str(entry.get("name", pid)), str(entry.get("department", "")), groups))
+        people.append(Person(pid, login, str(entry.get("name", pid)), str(entry.get("department", "")), groups,
+                             str(entry.get("title", ""))))
     return people
 
 
@@ -226,7 +229,7 @@ def load_policy(path: Path = POLICY_FILE, people_path: Path = PEOPLE_FILE) -> Po
             if not isinstance(regions, list) or not all(isinstance(r, str) and r for r in regions):
                 raise PolicyError(f"{name}: regions must be `all` or a list like [EU, US], not {regions!r}")
             regions = tuple(regions)
-        role = Role(name, rtype, spec["purpose"], login, regions)
+        role = Role(name, rtype, spec["purpose"], login, regions, label=str(spec.get("label") or name))
 
         for schema, privs in (spec.get("schemas") or {}).items():
             if schema not in schemas:

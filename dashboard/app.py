@@ -9,6 +9,7 @@ Runs on 127.0.0.1 only.
 """
 import argparse
 import os
+import re
 import secrets
 from functools import wraps
 
@@ -27,6 +28,17 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict"
 POLICY = load_policy()
 PEOPLE = {p.login: p for p in POLICY.people}
 GROUPS = {r.name: r for r in POLICY.roles.values() if r.type == "human"}
+# What people see instead of table names: name, what's in it
+TABLES = {
+    "dim_customer": ("Customers", "Companies and their contact people"),
+    "dim_employee": ("Employees", "Everyone who works here"),
+    "fct_deals": ("Deals", "Sales deals and their stage"),
+    "fct_invoices": ("Invoices", "What was billed and paid"),
+    "fct_tickets": ("Support tickets", "Questions from customers"),
+    "agg_salary_by_department": ("Salary totals", "Per department and region, never one person"),
+}
+STATUS = {"pending": "Waiting", "approved": "Active", "rejected": "Rejected", "cancelled": "Cancelled",
+          "expired": "Ended on time", "revoked": "Ended early"}
 DEMO = False
 _passwords: dict[str, tuple[str, str]] = {}  # session id -> (login, password), kept in memory only
 
@@ -54,6 +66,24 @@ def signed_in(view):
     return wrapper
 
 
+def group_label(name):
+    return GROUPS[name].label if name in GROUPS else name
+
+
+def days(n):
+    return f"{n} day" if n == 1 else f"{n} days"
+
+
+def readable(message):
+    """The database's message, with group and login names swapped for the ones on screen."""
+    names = {g.name: g.label for g in GROUPS.values()} | {p.login: p.name for p in PEOPLE.values()}
+    return re.sub(r"\b[a-z_]+\b", lambda m: names.get(m[0], m[0]), message)
+
+
+app.jinja_env.filters.update(label=group_label, days=days, day=lambda d: f"{d.day} {d:%b %Y}")
+app.jinja_env.globals.update(TABLES=TABLES, STATUS=STATUS, PEOPLE=PEOPLE)
+
+
 def run(sql_text, *params, ok):
     """Calls a governance function and shows the database's own message if it refuses.
     `ok` is the message on success, or a function of what the call returned."""
@@ -62,7 +92,7 @@ def run(sql_text, *params, ok):
             result = conn.execute(sql_text, params).fetchone()[0]
         flash(ok(result) if callable(ok) else ok, "ok")
     except psycopg.Error as e:
-        flash(e.diag.message_primary or str(e), "error")
+        flash(readable(e.diag.message_primary or str(e)), "error")
 
 
 @app.after_request
@@ -78,7 +108,7 @@ def security_headers(response):
 @app.context_processor
 def common():
     login = _passwords.get(session.get("sid"), (None,))[0]
-    approves = [g.name for g in POLICY.requestable if login in g.request.approvers]
+    approves = [g.label for g in POLICY.requestable if login in g.request.approvers]
     return {"me": PEOPLE.get(login), "approves": approves, "groups": GROUPS,
             "is_auditor": login is not None and "auditor" in PEOPLE[login].groups, "csrf": session.get("csrf")}
 
@@ -100,7 +130,9 @@ def sign_in():
                 session["sid"], session["csrf"] = secrets.token_urlsafe(16), secrets.token_urlsafe(16)
                 _passwords[session["sid"]] = (login, password)
                 return redirect(url_for("home"))
-    return render_template("sign_in.html", demo=DEMO, people=sorted(PEOPLE.values(), key=lambda p: p.name))
+    return render_template("sign_in.html", demo=DEMO, people=sorted(PEOPLE.values(), key=lambda p: p.name),
+                           approves_for={p.login: [g.label for g in POLICY.requestable if p.login in g.request.approvers]
+                                         for p in PEOPLE.values()})
 
 
 @app.post("/sign-out")
@@ -132,7 +164,7 @@ def home():
         select r.rolname as name from pg_roles r
         where pg_has_role(current_user, r.oid, 'USAGE') and r.rolname <> current_user and r.rolname = any(%s)
         order by 1""", list(GROUPS))
-    return render_template("home.html", held=[g["name"] for g in held], running=running, tables=tables,
+    return render_template("home.html", classified=POLICY.classification, held=[g["name"] for g in held], running=running, tables=tables,
                            mine=mine, requestable=query("select * from governance.requestable()"))
 
 
@@ -140,7 +172,7 @@ def home():
 @signed_in
 def ask():
     run("select governance.request_access(%s, %s, %s)", request.form["group"], request.form["reason"],
-        request.form.get("days", 0, type=int), ok=f"Asked for {request.form['group']}. An approver will decide.")
+        request.form.get("days", 0, type=int), ok=f"Asked for {group_label(request.form['group'])}. An approver will decide.")
     return redirect(url_for("home"))
 
 

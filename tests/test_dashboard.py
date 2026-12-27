@@ -53,6 +53,17 @@ def test_database_refusals_are_shown():
     assert b"at least 10 characters" in page.data
 
 
+def test_each_group_has_its_own_form_with_readable_names():
+    sofia, csrf = sign_in("sofia_marchetti")
+    page = sofia.get("/").text
+    assert "Emergency access" in page and "EU Account Executive" in page
+    longest = dict(re.findall(r'name="group" value="(\w+)".*?max="(\d+)"', page, re.S))
+    assert longest["break_glass"] == "1" and longest["sales_us"] == "90"
+    page = sofia.post("/request", data={"csrf": csrf, "group": "break_glass", "reason": TAG + "far too long", "days": "30"},
+                      follow_redirects=True).text
+    assert "Emergency access can be granted for 1 to 1 days" in page
+
+
 def test_forms_need_the_csrf_token():
     sofia, _ = sign_in("sofia_marchetti")
     assert sofia.post("/request", data={"group": "support", "reason": TAG + "no token here", "days": "5"}).status_code == 400

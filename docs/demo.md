@@ -50,7 +50,7 @@ just ask grace_liu "select full_name, national_id from marts_restricted.dim_empl
 
 **Asking for more.** Sofia has to cover the US team. In the dashboard:
 
-1. As Sofia, ask for `sales_us` for 5 days, with a reason.
+1. As Sofia, click **Ask** next to Sales US, then ask for 5 days with a reason.
 2. As Daniel, open Approvals and approve it.
 3. Run Sofia's query again. She now gets EU and US.
 4. As Daniel, end it. It would have ended by itself after 5 days: a timer checks every hour.

@@ -92,6 +92,7 @@ everyone: [requester]
 # approvers grants it for at most max_days, and it ends on its own. Approvers are
 # person ids from people.yaml, and nobody approves their own request.
 # Groups without `request:` only change through people.yaml and a pull request.
+# `label` is the name the dashboard shows. It changes nothing about access.
 
 roles:
   # Service accounts, one per job (ADR-012)
@@ -151,6 +152,7 @@ roles:
 
   analyst:
     type: human
+    label: Company reporting
     purpose: Company-wide reporting on hashed data
     regions: all
     request: {approvers: [amara.okafor], max_days: 180}
@@ -161,6 +163,7 @@ roles:
 
   hr:
     type: human
+    label: HR records
     purpose: Full employee records
     request: {approvers: [priya.nair], max_days: 30}
     schemas:
@@ -173,6 +176,7 @@ roles:
 
   finance:
     type: human
+    label: Finance
     purpose: Invoices, deals and salaries. No IDs or birth dates
     regions: all
     request: {approvers: [tom.whitfield], max_days: 90}
@@ -188,6 +192,7 @@ roles:
 
   payroll:
     type: human
+    label: Payroll
     purpose: Runs payroll. Needs national ID and birth date for tax filings
     request: {approvers: [priya.nair], max_days: 30}
     schemas:
@@ -199,6 +204,7 @@ roles:
 
   sales_eu:
     type: human
+    label: Sales Europe
     purpose: EU customers and deals only
     regions: [EU]
     request: {approvers: [daniel.reyes], max_days: 90}
@@ -212,6 +218,7 @@ roles:
 
   sales_us:
     type: human
+    label: Sales US
     purpose: US customers and deals only
     regions: [US]
     request: {approvers: [daniel.reyes], max_days: 90}
@@ -220,6 +227,7 @@ roles:
 
   sales_apac:
     type: human
+    label: Sales Asia-Pacific
     purpose: APAC customers and deals only
     regions: [APAC]
     request: {approvers: [daniel.reyes], max_days: 90}
@@ -228,6 +236,7 @@ roles:
 
   support:
     type: human
+    label: Customer support
     purpose: Tickets and customer contacts, no money
     regions: all
     request: {approvers: [hannah.berg], max_days: 90}
@@ -244,6 +253,7 @@ roles:
   # and every query is logged under the person's own login (ADR-010). End it once the incident is over.
   break_glass:
     type: human
+    label: Emergency access
     purpose: Emergency read of every clear-text column in every region, while an incident is fixed
     regions: all
     request: {approvers: [amara.okafor, priya.nair, tom.whitfield], approvals: 2, max_days: 1}
@@ -256,6 +266,7 @@ roles:
 
   auditor:
     type: human
+    label: Access audit
     purpose: Access and query logs and the access request history, never business data
     schemas:
       audit: [USAGE]

@@ -1,76 +1,97 @@
 {% extends "base.html" %}
 {% block title %}My access{% endblock %}
+{% macro token() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
 {% block body %}
 <h1>My access</h1>
-<p class="lede">What you can use right now, read live from the database as you.</p>
+<p class="soft">What you can use right now, read live from the database.</p>
 
 <div class="cards">
 {% for g in held if g != "requester" %}
   {% set r = groups[g] %}
   <div class="card">
-    <h3>{{ g }}
-      {% if g in running %}<span class="pill temp">until {{ running[g].expires_at.strftime("%d %b %Y") }}</span>
-      {% else %}<span class="pill listed">permanent</span>{% endif %}</h3>
-    <p class="muted">{{ r.purpose }}</p>
-    {% if r.regions %}<p class="muted">Rows: {{ "all regions" if r.regions == ("*",) else r.regions|join(", ") }}</p>{% endif %}
+    <div class="top"><h3>{{ r.label }}</h3>
+      {% if g in running %}<span class="pill approved">until {{ running[g].expires_at|day }}</span>
+      {% else %}<span class="pill">Permanent</span>{% endif %}</div>
+    <p class="soft">{{ r.purpose }}</p>
+    {% if r.regions %}<p><small>{{ "All regions" if r.regions == ("*",) else r.regions|join(", ") ~ " only" }}</small></p>{% endif %}
     {% if g in running %}
-    <form method="post" action="{{ url_for('end', rid=running[g].id) }}"><input type="hidden" name="csrf" value="{{ csrf }}">
-      <p><button class="quiet">I'm done, end it now</button></p></form>
+    <form method="post" action="{{ url_for('end', rid=running[g].id) }}">{{ token() }}<button class="quiet">I'm done, end it now</button></form>
     {% endif %}
   </div>
-{% else %}
-  <p class="empty">No groups yet. Ask for one below.</p>
 {% endfor %}
 </div>
 
-<h2>Tables you can read</h2>
+{% set waiting = mine|selectattr("status", "equalto", "pending")|list %}
+{% if waiting %}
+<h2>Waiting for an answer</h2>
+<div class="stack">
+{% for r in waiting %}
+  <div class="card">
+    <div class="top"><h3>{{ r.group_name|label }}, {{ r.days|days }}</h3><span class="pill pending">{{ STATUS[r.status] }}</span></div>
+    <p class="quote">{{ r.reason }}</p>
+    <p class="soft">Asked {{ r.requested_at|day }}.{% if r.approvals_needed > 1 %} Needs {{ r.approvals_needed }} approvers{% if r.approved_by %}, approved so far by {{ r.approved_by|join(", ") }}{% endif %}.{% endif %}</p>
+    <form method="post" action="{{ url_for('cancel', rid=r.id) }}">{{ token() }}<button class="quiet">Cancel request</button></form>
+  </div>
+{% endfor %}
+</div>
+{% endif %}
+
+{% if "auditor" not in held %}
+<h2>Ask for more access</h2>
+<p class="soft">Someone has to approve it, and it ends by itself.</p>
+{% set open_groups = requestable|rejectattr("has_it")|rejectattr("open_request")|list %}
+<div class="stack">
+{% for r in open_groups|sort(attribute="max_days", reverse=true) %}
+  {% set needs = groups[r.group_name].request.approvals %}
+  <details name="group"{% if needs > 1 %} class="alert"{% endif %}>
+    <summary><div><h3>{{ r.group_name|label }}</h3><small>{{ r.purpose }}</small></div></summary>
+    <form method="post" action="{{ url_for('ask') }}">
+      {{ token() }}<input type="hidden" name="group" value="{{ r.group_name }}">
+      <p class="soft">{% if needs > 1 %}{{ needs }} of these people have to approve: {{ r.approvers|join(", ") }}.{% else %}{{ r.approvers|join(" or ") }} decides.{% endif %}</p>
+      <label for="reason-{{ r.group_name }}">Why do you need it?</label>
+      <textarea id="reason-{{ r.group_name }}" name="reason" minlength="10" required placeholder="What you'll use it for"></textarea>
+      <div class="row">
+        <div class="few"><label for="days-{{ r.group_name }}">Days, {{ r.max_days }} at most</label>
+          <input id="days-{{ r.group_name }}" name="days" type="number" min="1" max="{{ r.max_days }}" value="{{ [r.max_days, 7]|min }}" required></div>
+        <button>Send request</button>
+      </div>
+    </form>
+  </details>
+{% else %}<p class="empty">You have, or have asked for, everything that can be requested.</p>{% endfor %}
+</div>
+{% endif %}
+
+<h2>What you can read</h2>
 {% if tables %}
 <div class="scroll"><table>
-  <thead><tr><th>Table</th><th>Columns</th></tr></thead>
+  <thead><tr><th>Data</th><th>Personal details</th><th>Columns</th><th>Table</th></tr></thead>
   <tbody>
   {% for t in tables %}
-  <tr><td><code>{{ t.schema }}.{{ t.name }}</code></td>
-      <td>{% if t.readable == t.total %}all {{ t.total }}{% else %}{{ t.readable }} of {{ t.total }} <span class="muted">(clearance)</span>{% endif %}</td></tr>
+  {% set name, about = TABLES.get(t.name, (t.name, "")) %}
+  <tr><td><b>{{ name }}</b><small>{{ about }}</small></td>
+      <td>{% if t.schema == "marts_restricted" %}Readable{% elif t.name in classified %}Replaced by codes{% else %}<span class="soft">None in it</span>{% endif %}</td>
+      <td>{% if t.readable == t.total %}All {{ t.total }}{% else %}{{ t.readable }} of {{ t.total }}{% endif %}</td>
+      <td><code>{{ t.schema }}.{{ t.name }}</code></td></tr>
   {% endfor %}
   </tbody>
 </table></div>
-{% else %}<p class="empty">None.</p>{% endif %}
+{% else %}<p class="empty">Nothing yet.</p>{% endif %}
 
-<h2>Ask for access</h2>
-{% set open_groups = requestable|rejectattr("has_it")|rejectattr("open_request")|list %}
-{% if open_groups %}
-<form method="post" action="{{ url_for('ask') }}" class="ask">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label for="group">Group</label>
-  <select id="group" name="group" required>
-    {% for r in open_groups %}<option value="{{ r.group_name }}">{{ r.group_name }}: {{ r.purpose }} (up to {{ r.max_days }} days, approved by {{ r.approvers|join(", ") }})</option>{% endfor %}
-  </select>
-  <label for="reason">Why do you need it?</label>
-  <textarea id="reason" name="reason" minlength="10" required placeholder="What you'll use it for, so the approver can decide"></textarea>
-  <div class="row">
-    <div><label for="days">For how many days?</label><input id="days" name="days" type="number" min="1" value="30" required></div>
-    <button>Send request</button>
-  </div>
-  <p class="muted">Groups not listed here change through <code>people.yaml</code> and a pull request.</p>
-</form>
-{% else %}<p class="empty">You have, or have asked for, every group that can be requested.</p>{% endif %}
-
-<h2>My requests</h2>
-{% if mine %}
+{% set past = mine|rejectattr("status", "in", ["pending", "approved"])|list %}
+{% if past %}
+<h2>Earlier requests</h2>
 <div class="scroll"><table>
-  <thead><tr><th>Group</th><th>Status</th><th>Reason</th><th>Asked</th><th>Decided</th><th></th></tr></thead>
+  <thead><tr><th>Access</th><th>Status</th><th>Reason</th><th>Decided by</th></tr></thead>
   <tbody>
-  {% for r in mine %}
+  {% for r in past %}
   <tr>
-    <td><b>{{ r.group_name }}</b> <span class="muted">{{ r.days }} days</span></td>
-    <td><span class="pill {{ r.status }}">{{ r.status }}</span>{% if r.status == "approved" %}<br><span class="muted">until {{ r.expires_at.strftime("%d %b %Y") }}</span>{% endif %}</td>
-    <td>{{ r.reason }}{% if r.note %}<br><span class="muted">Note: {{ r.note }}</span>{% endif %}</td>
-    <td class="muted">{{ r.requested_at.strftime("%d %b %H:%M") }}</td>
-    <td class="muted">{% if r.decided_by %}{{ r.decided_by }}, {{ r.decided_at.strftime("%d %b") }}{% endif %}</td>
-    <td>{% if r.status == "pending" %}<form class="inline" method="post" action="{{ url_for('cancel', rid=r.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="quiet">Cancel</button></form>{% endif %}</td>
+    <td><b>{{ r.group_name|label }}</b><small>{{ r.days|days }}, asked {{ r.requested_at|day }}</small></td>
+    <td><span class="pill {{ r.status }}">{{ STATUS[r.status] }}</span></td>
+    <td>{{ r.reason }}{% if r.note %}<br><span class="soft">Note: {{ r.note }}</span>{% endif %}</td>
+    <td>{{ r.decided_by or "" }}</td>
   </tr>
   {% endfor %}
   </tbody>
 </table></div>
-{% else %}<p class="empty">You haven't asked for anything yet.</p>{% endif %}
+{% endif %}
 {% endblock %}

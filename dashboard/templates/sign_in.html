@@ -1,23 +1,27 @@
 {% extends "base.html" %}
 {% block title %}Sign in{% endblock %}
 {% block body %}
-<div class="ask" style="margin: 48px auto">
+{% if demo %}
+<h1>Who are you today?</h1>
+<p class="soft">Demo mode: pick a person to sign in as. Everything you do runs as them, and the database decides what they're allowed to do.</p>
+<form method="post" class="cards">
+  {% for p in people %}
+  <button class="person" name="login" value="{{ p.login }}">{{ p.name }}<small>{{ p.title or p.department }}</small>
+    {% if approves_for[p.login] %}<small>Approves: {{ approves_for[p.login]|join(", ") }}</small>{% endif %}
+  </button>
+  {% endfor %}
+</form>
+{% else %}
+<div class="card narrow">
   <h1>SystemArch access</h1>
-  <p class="lede">Sign in with your own warehouse login. Everything you do here runs as you, and the database decides what you're allowed to do.</p>
+  <p class="soft">Sign in with your own warehouse login.</p>
   <form method="post">
-    {% if demo %}
-    <label for="login">Demo: sign in as</label>
-    <select id="login" name="login">
-      {% for p in people %}<option value="{{ p.login }}">{{ p.name }} · {{ p.department }} · {{ p.groups|reject("equalto", "requester")|join(", ") }}</option>{% endfor %}
-    </select>
-    <p class="muted">Demo mode uses the passwords in <code>.env</code>.</p>
-    {% else %}
     <label for="login">Login</label>
     <input id="login" name="login" autocomplete="username" placeholder="first_last" required>
     <label for="password">Password</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required>
-    {% endif %}
-    <p><button>Sign in</button></p>
+    <p style="margin-top: 18px"><button>Sign in</button></p>
   </form>
 </div>
+{% endif %}
 {% endblock %}

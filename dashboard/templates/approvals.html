@@ -2,40 +2,44 @@
 {% block title %}Approvals{% endblock %}
 {% block body %}
 <h1>Approvals</h1>
-<p class="lede">Requests for {{ approves|join(", ") }}. You can't approve your own, and access ends on its own on the date shown.</p>
+<p class="soft">You decide who gets: {{ approves|join(", ") }}. You can't approve your own request.</p>
 
 <h2>Waiting for you ({{ pending|length }})</h2>
+<div class="stack">
 {% for r in pending %}
-<div class="card" style="margin-bottom: 12px">
-  <h3>{{ r.name }} <span class="muted">· {{ r.department }}</span> wants <code>{{ r.group_name }}</code> for {{ r.days }} days</h3>
-  <p>{{ r.reason }}</p>
-  <p class="muted">Asked {{ r.requested_at.strftime("%d %b %Y %H:%M") }}{% if r.approvals_needed > 1 %} · needs {{ r.approvals_needed }} approvers{% if r.approved_by %}, approved so far by {{ r.approved_by|join(", ") }}{% endif %}{% endif %}</p>
+<div class="card">
+  <h3>{{ r.name }} wants {{ r.group_name|label }} for {{ r.days|days }}</h3>
+  <p class="soft">{{ PEOPLE[r.login].title if r.login in PEOPLE }}, {{ r.department }}. Asked {{ r.requested_at|day }}.</p>
+  <p class="quote">{{ r.reason }}</p>
+  <p>They'd get: {{ groups[r.group_name].purpose }}.</p>
+  {% if r.approvals_needed > 1 %}<p>This needs {{ r.approvals_needed }} approvers{% if r.approved_by %}, approved so far by {{ r.approved_by|join(", ") }}{% endif %}.</p>{% endif %}
   <form method="post" action="{{ url_for('decide', rid=r.id) }}">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="row">
-      <div><label for="note-{{ r.id }}">Note (needed to reject)</label><input id="note-{{ r.id }}" name="note"></div>
+      <div class="grow"><label for="note-{{ r.id }}">Note (needed if you reject)</label><input id="note-{{ r.id }}" name="note"></div>
       <button name="decision" value="approve">Approve</button>
       <button name="decision" value="reject" class="danger">Reject</button>
     </div>
   </form>
 </div>
-{% else %}<p class="empty">Nothing waiting.</p>{% endfor %}
+{% else %}<p class="empty">Nobody is waiting for you.</p>{% endfor %}
+</div>
 
-<h2>Running grants you can end ({{ running|length }})</h2>
+<h2>Access you can end ({{ running|length }})</h2>
 {% if running %}
 <div class="scroll"><table>
-  <thead><tr><th>Person</th><th>Group</th><th>Approved by</th><th>Ends</th><th></th></tr></thead>
+  <thead><tr><th>Person</th><th>Access</th><th>Approved by</th><th>Ends</th><th></th></tr></thead>
   <tbody>
   {% for r in running %}
   <tr>
-    <td>{{ r.name }} <span class="muted">{{ r.department }}</span></td>
-    <td><code>{{ r.group_name }}</code></td>
-    <td class="muted">{{ r.decided_by }}</td>
-    <td>{{ r.expires_at.strftime("%d %b %Y") }}</td>
-    <td><form class="inline" method="post" action="{{ url_for('end', rid=r.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="danger">End now</button></form></td>
+    <td><b>{{ r.name }}</b><small>{{ PEOPLE[r.login].title if r.login in PEOPLE else r.department }}</small></td>
+    <td>{{ r.group_name|label }}</td>
+    <td>{{ r.approved_by|join(", ") or r.decided_by }}</td>
+    <td>{{ r.expires_at|day }}</td>
+    <td><form method="post" action="{{ url_for('end', rid=r.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="danger">End now</button></form></td>
   </tr>
   {% endfor %}
   </tbody>
 </table></div>
-{% else %}<p class="empty">None.</p>{% endif %}
+{% else %}<p class="empty">Nobody has temporary access from you right now.</p>{% endif %}
 {% endblock %}
