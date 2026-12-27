@@ -66,6 +66,10 @@ expire:
 status:
     {{py}} -c "import pathlib, webbrowser; webbrowser.open(pathlib.Path('docs/status.html').resolve().as_uri())"
 
+# The state of the database in one table: access, protection, loads, size
+db-status:
+    @{{py}} -m scripts.db_status
+
 # List every difference between the live database and the policy
 drift:
     {{py}} -m drift.check
