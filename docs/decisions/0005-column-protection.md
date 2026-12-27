@@ -20,7 +20,11 @@ I'd rather the sensitive values not be in the tables most people read at all. A 
 
 ## Trade-offs
 
-Hashes are unreadable, not partly masked. Hashed salaries are useless for sums, so totals live in `agg_salary_by_department`. The data is stored twice, which is fine at this size. A new personal column that isn't classified would land in `marts` in clear text, so Phase 3 tests that every column has a level.
+Hashes are unreadable, not partly masked. Hashed salaries are useless for sums, so totals live in `agg_salary_by_department`. The data is stored twice, which is fine at this size.
+
+Hashed isn't anonymous. Job title, region and hire date stay readable, and 25 of the 240 fake employees are the only one with their mix of department, job title, region and country. Equal salaries also get equal hashes, so someone who knows one salary can see who else earns it. For real data I'd leave salary out of `marts` and group the other columns more coarsely.
+
+A new personal column that isn't classified would land in `marts` in clear text, so Phase 3 tests that every column has a level.
 
 ## How I know it works
 

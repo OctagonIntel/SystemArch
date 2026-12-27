@@ -9,7 +9,7 @@ from common.db import admin_connect, as_role, connect_as
 from drift.check import find_drift
 from generator.apply import record_run
 from generator.policy import POLICY_FILE, PolicyError, load_policy
-from generator.render import render
+from generator.render import TEMPLATES, render
 
 AUDITOR = "noah_clarke"
 
@@ -49,7 +49,7 @@ def test_dbt_reapplying_access_is_not_direct(admin, policy):
 
 def test_a_policy_run_is_recorded_with_its_changes(policy):
     """Runs the grants part of apply-policy in a transaction that is rolled back."""
-    _, _, grants, *_ = render(policy)
+    grants = render(policy)[TEMPLATES.index("grants.sql.j2")]
     with admin_connect() as conn:
         since = last_id(conn, policy)
         run = record_run(conn, policy)

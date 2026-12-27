@@ -25,7 +25,7 @@ Show the status board.
 
 > Four source systems load into one warehouse. Two files say who can see what, and Postgres enforces it. There's no app in the middle, so it holds however someone connects.
 
-Point at the chart: analysts read no personal data at all, and only HR, payroll and break-glass reach national IDs.
+Point at the chart: analysts get names, contact details and salaries only as hashes, and only HR, payroll and break-glass reach national IDs.
 
 ## 2. Same question, different answer (3 minutes)
 
@@ -53,7 +53,7 @@ just ask grace_liu "select full_name, national_id from marts_restricted.dim_empl
 1. As Sofia, ask for `sales_us` for 5 days, with a reason.
 2. As Daniel, open Approvals and approve it.
 3. Run Sofia's query again. She now gets EU and US.
-4. As Daniel, end it. It would have ended by itself after 5 days.
+4. As Daniel, end it. It would have ended by itself after 5 days: a timer checks every hour.
 
 > No ticket and no pull request, and nobody has to remember to take it away. The database checks every rule, so the dashboard can't be tricked into granting more.
 
@@ -87,13 +87,13 @@ In the first one, go through what noticed:
 | The access log | see below | 4 s | who ran the grant, when, and the exact statement |
 | Drift | `just drift` | 15 s | two extra column grants for support |
 | The tests | `just test -k salaries` | 8 s | "Support can't see salaries" fails |
-| The report | refresh the page | | a red cell for Hannah, and the grant under "Made by hand" |
+| The report | refresh the page | | a red cell for Hannah, and the grant under "Made by hand". It says 3 differences where drift says 2, because it also counts what Hannah can now read |
 
 ```
 just ask noah_clarke "select at::timestamp(0), db_user, statement from audit.access_changes where origin = 'direct' order by at desc limit 1"
 ```
 
-Noah is the auditor. He can read the log and no business data, and nobody can edit the log.
+Noah is the auditor. He can read the log and no business data. No person or service account can edit it.
 
 Put it back. This takes about 25 seconds.
 
@@ -113,6 +113,7 @@ Go back to the status board for the known gaps, then use [at-scale.md](at-scale.
 - **How does a change get to the warehouse?** A pull request, tests on a clean Postgres, a merge, then a deploy that waits for approval and ends with a drift check. [ADR-017](decisions/0017-deploying-the-policy.md)
 - **Why not do this in the app or the BI tool?** Anyone with a SQL client goes straight past it. [ADR-004](decisions/0004-enforcement-point.md)
 - **Can the analyst work out who a hash is?** Not by hashing guesses: nobody can read the salt or call the hash function. [ADR-005](decisions/0005-column-protection.md)
+- **So the hashed data is anonymous?** No. Job title and region are readable, and equal salaries have equal hashes. It keeps values out of sight, it doesn't hide who someone is from a person who already knows them. [ADR-005](decisions/0005-column-protection.md)
 - **What if the admin does it?** The change is logged as made by hand and drift finds it. The admin could switch the log off, and drift reports that too. [ADR-010](decisions/0010-logging.md)
 - **What about emergencies?** Break-glass: two approvers, one day at most, under your own login. [ADR-011](decisions/0011-break-glass.md)
 - **How do you know the tests aren't just checking the policy against itself?** The key cases are written by hand, and every test logs in as the real person. [ADR-015](decisions/0015-proving-access.md)

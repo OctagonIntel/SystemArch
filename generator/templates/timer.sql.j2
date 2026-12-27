@@ -1,0 +1,16 @@
+-- Generated from policy/*.yaml. Don't edit.
+-- Part 1c, as admin after the DDL (ADR-009): ends temporary access every hour.
+
+-- Only where pg_cron is loaded. CI's postgres:17 image doesn't have it.
+DO $$
+BEGIN
+  IF current_setting('cron.database_name', true) IS DISTINCT FROM current_database() THEN
+    RAISE NOTICE 'pg_cron isn''t loaded, so expired access ends on the next request, policy run or `just expire`';
+    RETURN;
+  END IF;
+  CREATE EXTENSION IF NOT EXISTS pg_cron;
+  PERFORM cron.alter_job(
+    cron.schedule({{ timer.name | sql_literal }}, {{ timer.schedule | sql_literal }}, {{ timer.command | sql_literal }}),
+    active := true);
+END
+$$;

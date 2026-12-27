@@ -77,7 +77,7 @@ END
 $$;
 
 -- Ends every grant past its date, and any held by someone who has left.
--- Runs at the start of every function below, in apply-policy and in `just expire`.
+-- Runs every hour (timer.sql.j2), at the start of every function below, in apply-policy and in `just expire`.
 CREATE OR REPLACE FUNCTION governance.expire_access()
 RETURNS int
 LANGUAGE plpgsql SECURITY DEFINER

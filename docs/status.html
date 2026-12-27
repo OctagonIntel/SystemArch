@@ -105,7 +105,7 @@ nav a { padding: 11px 0; }
     <nav aria-label="Sections"><a href="#progress">Progress</a><a href="#use">How to use it</a><a href="#next">Next</a><a href="#decisions">Decisions</a></nav>
     <div class="nums">
       <div><span class="n">17</span><small>decisions made, all merged</small></div>
-      <div><span class="n">147</span><small>tests passing in the last full run on Supabase, 27 December</small></div>
+      <div><span class="n">148</span><small>tests passing in the last full run on Supabase, 27 December</small></div>
       <div><span class="n">11</span><small>people, each with their own login</small></div>
       <div><span class="n">0</span><small>differences between the database and the policy</small></div>
     </div>
@@ -203,6 +203,7 @@ nav a { padding: 11px 0; }
     ["Nobody is alerted about break-glass", "Approvers and the auditor see it in the dashboard. A real setup would message the incident channel."],
     ["Break-glass is counted in days", "The holder can end it early, and the history shows whether they did."],
     ["Some changes by hand aren't in the access log", "Group membership, ALTER TABLE and ALTER ROLE. The drift check catches what they leave behind."],
+    ["Hashed isn't anonymous", "Job title and region stay readable, and equal salaries get equal hashes."],
     ["Query logs stay in Supabase", "They're in its Logs Explorer, not in the warehouse."],
     ["Loads are run by hand", "The data is only as fresh as the last one."],
   ], ([what, why]) => `<li><b>${esc(what)}</b><small>${esc(why)}</small></li>`);
@@ -225,7 +226,7 @@ nav a { padding: 11px 0; }
     ["Who gets access", [
       ["0007-identity-model", "How are people set up?", "Groups, plus a stand-in for an identity provider export", "It keeps who is in a group apart from what the group can do."],
       ["0008-policy-as-code-format", "How is the policy written?", "YAML, turned into SQL by a Python generator", "Each run sets exactly what the file says, so grants made by hand to policy roles are wiped."],
-      ["0009-who-approves-access", "Who approves access?", "Group membership in the dashboard, rule changes by pull request", "The database checks every request, and nobody has to remember to remove temporary access."],
+      ["0009-who-approves-access", "Who approves access?", "Group membership in the dashboard, rule changes by pull request", "The database checks every request, and a timer ends temporary access every hour."],
       ["0011-break-glass", "What happens in an emergency?", "Two approvers, one day at most, under your own login", "No one can open it alone, and the logs name who used it."],
       ["0017-deploying-the-policy", "How does a change reach the warehouse?", "GitHub applies it after a merge, once I approve", "What's running is what was reviewed. It never touches passwords."],
     ]],

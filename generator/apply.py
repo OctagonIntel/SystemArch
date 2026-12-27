@@ -2,8 +2,8 @@
 `--expire` only ends access requests that are past their date (ADR-009).
 `--no-passwords` leaves every password alone, for deploys from GitHub (ADR-017).
 
-One transaction: roles and people (admin), the DDL (owner), event triggers and pgaudit
-settings (admin), then as the owner grants, governance rules and group memberships, then
+One transaction: roles and people (admin), the DDL (owner), event triggers, pgaudit
+settings and the hourly timer (admin), then as the owner grants, governance rules and group memberships, then
 apply_access on existing dbt tables (builder). Idempotent. Each run is recorded in
 audit.policy_runs, so the access log can tell its changes from ones made by hand (ADR-010).
 """
@@ -96,7 +96,7 @@ def main() -> int:
         print(f"{ended} grant(s) ended")
         return 0
 
-    roles, logging, *owner_parts = render(policy)
+    roles, logging, timer, *owner_parts = render(policy)
 
     if args.plan:
         print(roles)
@@ -105,6 +105,7 @@ def main() -> int:
             print(f"-- {f.relative_to(REPO)}\n{f.read_text(encoding='utf-8')}")
         print("RESET ROLE;")
         print(logging)
+        print(timer)
         print(f"SET ROLE {policy.owner};")
         for part in owner_parts:
             print(part)
@@ -123,6 +124,7 @@ def main() -> int:
         if run is None:  # the first run, before the log existed
             run = record_run(conn, policy)
         conn.execute(logging)
+        conn.execute(timer)
         with as_role(conn, policy.owner):
             missing = missing_tables(conn, policy)
             if missing:

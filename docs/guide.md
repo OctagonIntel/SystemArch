@@ -24,7 +24,7 @@ Nobody runs a `GRANT` by hand. If they do, it's in the access log, and the drift
 1. Run `just dashboard` and sign in with your own login.
 2. Pick a group, give a reason and a number of days.
 3. One of that group's approvers says yes or no.
-4. Access ends by itself on its date, or earlier if you end it.
+4. Access ends by itself within an hour of its end date, or earlier if you end it.
 
 `access.yaml` sets who approves each group and for how long at most. The database checks every rule, so they hold from any SQL client too:
 

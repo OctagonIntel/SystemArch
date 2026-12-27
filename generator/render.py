@@ -14,7 +14,13 @@ env = Environment(
 )
 env.filters["sql_literal"] = lambda s: "'" + str(s).replace("'", "''") + "'"
 env.filters["sql_array"] = lambda xs: "ARRAY[" + ", ".join(env.filters["sql_literal"](x) for x in xs) + "]::text[]"
-TEMPLATES = ("roles.sql.j2", "logging.sql.j2", "grants.sql.j2", "rules.sql.j2", "members.sql.j2")
+TEMPLATES = ("roles.sql.j2", "logging.sql.j2", "timer.sql.j2", "grants.sql.j2", "rules.sql.j2", "members.sql.j2")
+
+
+def timer(policy: Policy) -> dict:
+    """The pg_cron job that ends temporary access (ADR-009). The drift check compares against it."""
+    return {"name": "end-expired-access", "schedule": "0 * * * *",
+            "command": f"SET ROLE {policy.owner}; SELECT governance.expire_access()"}
 
 
 def _rules(policy: Policy) -> dict:
@@ -47,7 +53,7 @@ def _rules(policy: Policy) -> dict:
 
 
 def render(policy: Policy) -> tuple[str, ...]:
-    """Returns five parts: roles as admin before the DDL, logging as admin after it,
+    """Returns six parts: roles as admin before the DDL, logging and the timer as admin after it,
     then grants, rules and members as the owner."""
     roles = list(policy.roles.values())
     ctx = {
@@ -59,6 +65,7 @@ def render(policy: Policy) -> tuple[str, ...]:
         "human_groups": [r.name for r in roles if r.type == "human"],
         "logins": policy.login_roles,
         "policy": policy,
+        "timer": timer(policy),
         **_rules(policy),
     }
     return tuple(env.get_template(t).render(ctx) for t in TEMPLATES)
