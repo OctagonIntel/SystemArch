@@ -53,4 +53,4 @@ I'm the only one on the repo, so my approval isn't a second pair of eyes. It's a
 
 - `tests/test_deploy.py` fails if a deploy tries to set a password.
 - I ran the same steps against Supabase without a `.env`. Drift was clean and all 16 logins still worked.
-- Still to see: the first real deploy, which should show up in `audit.policy_runs` as `OctagonIntel (GitHub)`.
+- The first real deploy ran on 27 December 2026. It waited for my approval, ended with no drift, and is in `audit.policy_runs` as `OctagonIntel (GitHub)` with the commit that was merged. All 16 logins kept their passwords.
