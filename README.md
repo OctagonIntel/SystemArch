@@ -148,7 +148,7 @@ Nobody can push to `main` directly, me included.
 
 ## Credits
 
-Built with [Claude Code](https://claude.com/claude-code), which wrote much of the code, tests and documentation. I made the decisions, reviewed the changes and approved every deploy.
+I chose the problem and made the design decisions. I used [Claude Code](https://claude.com/claude-code) as my AI tool to write much of the code, tests and documentation.
 
 ## Licence
 
